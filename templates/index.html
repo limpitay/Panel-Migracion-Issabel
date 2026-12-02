@@ -1,0 +1,2165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Migración IP · Denwa → Issabel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <style>
+    .editor-area:empty:before {
+      content: attr(data-placeholder);
+      color: #94a3b8;
+      pointer-events: none;
+    }
+    .editor-area img, .doc-render img {
+      max-width: 100%;
+      border-radius: 0.5rem;
+      margin: 0.75rem 0;
+      border: 1px solid #e2e8f0;
+    }
+    .editor-area ul, .doc-render ul { list-style-type: disc; margin-left: 1.5rem; }
+    .editor-area ol, .doc-render ol { list-style-type: decimal; margin-left: 1.5rem; }
+    .editor-area h3, .doc-render h3 { font-size: 1.125rem; font-weight: 700; margin-top: 0.75rem; margin-bottom: 0.25rem; }
+    .word-preview table, .excel-preview table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    .word-preview th, .word-preview td, .excel-preview th, .excel-preview td { border: 1px solid #cbd5e1; padding: 6px 10px; text-align: left; }
+    .excel-preview th { background-color: #1e293b; color: #ffffff; font-weight: 700; position: sticky; top: 0; }
+    .excel-preview tr:nth-child(even) { background-color: #f8fafc; }
+    .word-preview img { max-width: 100%; height: auto; margin: 10px 0; border-radius: 6px; }
+    .word-preview h1 { font-size: 1.4rem; font-weight: 800; margin: 12px 0 6px; }
+    .word-preview h2 { font-size: 1.2rem; font-weight: 700; margin: 10px 0 4px; }
+    .word-preview p { margin-bottom: 8px; }
+    .word-preview ul { list-style-type: disc; margin-left: 1.5rem; margin-bottom: 8px; }
+    .word-preview ol { list-style-type: decimal; margin-left: 1.5rem; margin-bottom: 8px; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex overflow-hidden" x-data="migracionApp()" x-init="cargarDatos()">
+
+  <!-- MENÚ LATERAL -->
+  <aside class="w-64 bg-slate-900 text-slate-100 flex flex-col justify-between p-5 shrink-0">
+    <div>
+      <div class="mb-8 border-b border-slate-700 pb-4">
+        <h1 class="text-lg font-bold tracking-wide">MIGRACIÓN IP</h1>
+        <p class="text-xs text-slate-400">Denwa → Issabel · CURF</p>
+      </div>
+
+      <nav class="space-y-2 text-sm font-medium">
+        <button @click="vista = 'dashboard'"
+          :class="vista === 'dashboard' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+          class="w-full text-left px-4 py-2.5 rounded-lg transition">
+          DASHBOARD
+        </button>
+        <button @click="vista = 'base'"
+          :class="vista === 'base' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+          class="w-full text-left px-4 py-2.5 rounded-lg transition">
+          BASE DATOS
+        </button>
+        <button @click="vista = 'test'"
+          :class="vista === 'test' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+          class="w-full text-left px-4 py-2.5 rounded-lg transition">
+          MATRIZ TEST
+        </button>
+        <button @click="vista = 'docs'"
+          :class="vista === 'docs' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+          class="w-full text-left px-4 py-2.5 rounded-lg transition flex items-center justify-between">
+          <span>DOCUMENTACION</span>
+          <span class="text-[11px] bg-slate-800 px-2 py-0.5 rounded-full text-slate-300"
+            x-text="(docsDb.archivos?.length || 0) + (docsDb.notas?.length || 0)"></span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Identificación del Técnico (Trabajo en Equipo) -->
+    <div class="bg-slate-800 p-3 rounded-lg text-xs">
+      <label class="block text-slate-400 mb-1">Técnico operando:</label>
+      <input type="text" x-model="tecnico" placeholder="Ej: Luigi / Diego / Jorge"
+        class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white focus:outline-none focus:border-blue-500">
+      <button @click="cargarDatos()" class="mt-2 w-full bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-slate-200">
+        ↻ Sincronizar Todo
+      </button>
+    </div>
+  </aside>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 overflow-y-auto p-6">
+    <div x-show="cargando" class="text-sm text-blue-600 font-semibold mb-4">Sincronizando datos...</div>
+
+    <!-- 1. DASHBOARD ANALÍTICO COMPLETO -->
+    <section x-show="vista === 'dashboard'" class="space-y-6">
+      <div class="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-800">Estado General y Analítica del Parque IP</h2>
+          <p class="text-xs text-slate-500">Métricas calculadas en tiempo real desde tu hoja <b>Equipos IP Activos</b>.</p>
+        </div>
+        <!-- Filtro global opcional del Dashboard por Edificio -->
+        <div class="flex items-center gap-2 bg-white border rounded-xl px-3 py-2 shadow-sm text-xs">
+          <span class="font-bold text-slate-600">Filtrar Dashboard por Edificio:</span>
+          <select x-model="dashEdificio" class="border rounded-lg px-2.5 py-1 font-semibold bg-slate-50">
+            <option value="__ALL__">Todos los Edificios</option>
+            <template x-for="ed in edificiosUnicos()" :key="ed.val">
+              <option :value="ed.val" x-text="ed.label"></option>
+            </template>
+          </select>
+        </div>
+      </div>
+
+      <!-- KPIs Principales + Barra de Progreso (Clicables para abrir Modal de Registros) -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div @click="abrirModalKpi('__ALL__', 'Total Equipos')"
+          class="bg-white p-5 rounded-xl shadow-sm border hover:border-slate-400 hover:shadow-md cursor-pointer transition group">
+          <div class="flex justify-between items-center">
+            <p class="text-xs text-slate-500 uppercase font-semibold">Total Equipos</p>
+            <span class="text-[10px] text-slate-400 group-hover:text-slate-700 font-semibold">Ver tabla ↗</span>
+          </div>
+          <p class="text-3xl font-extrabold mt-1 text-slate-900" x-text="dashEquipos().length"></p>
+          <p class="text-[11px] text-slate-400 mt-1" x-text="dashEdificio === '__ALL__' ? 'En toda la institución' : 'En sede filtrada'"></p>
+        </div>
+        <div @click="abrirModalKpi('Migrado Issabel', 'Migrado Issabel')"
+          class="bg-white p-5 rounded-xl shadow-sm border border-l-4 border-l-emerald-500 hover:bg-emerald-50/40 hover:shadow-md cursor-pointer transition group">
+          <div class="flex justify-between items-center">
+            <p class="text-xs text-slate-500 uppercase font-semibold">Migrado Issabel</p>
+            <span class="text-[10px] text-emerald-600 opacity-75 group-hover:opacity-100 font-semibold">Ver tabla ↗</span>
+          </div>
+          <div class="flex items-baseline justify-between mt-1">
+            <p class="text-3xl font-extrabold text-emerald-600" x-text="dashContarEstado('Migrado Issabel')"></p>
+            <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded"
+              x-text="dashPorcentaje('Migrado Issabel') + '%'"></span>
+          </div>
+          <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
+            <div class="bg-emerald-500 h-full" :style="'width:' + dashPorcentaje('Migrado Issabel') + '%'"></div>
+          </div>
+        </div>
+        <div @click="abrirModalKpi('Pendiente Denwa', 'Pendiente Denwa')"
+          class="bg-white p-5 rounded-xl shadow-sm border border-l-4 border-l-amber-500 hover:bg-amber-50/40 hover:shadow-md cursor-pointer transition group">
+          <div class="flex justify-between items-center">
+            <p class="text-xs text-slate-500 uppercase font-semibold">Pendiente Denwa</p>
+            <span class="text-[10px] text-amber-600 opacity-75 group-hover:opacity-100 font-semibold">Ver tabla ↗</span>
+          </div>
+          <div class="flex items-baseline justify-between mt-1">
+            <p class="text-3xl font-extrabold text-amber-600" x-text="dashContarEstado('Pendiente Denwa')"></p>
+            <span class="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded"
+              x-text="dashPorcentaje('Pendiente Denwa') + '%'"></span>
+          </div>
+          <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
+            <div class="bg-amber-400 h-full" :style="'width:' + dashPorcentaje('Pendiente Denwa') + '%'"></div>
+          </div>
+        </div>
+        <div @click="abrirModalKpi('En Proceso', 'En Proceso')"
+          class="bg-white p-5 rounded-xl shadow-sm border border-l-4 border-l-blue-500 hover:bg-blue-50/40 hover:shadow-md cursor-pointer transition group">
+          <div class="flex justify-between items-center">
+            <p class="text-xs text-slate-500 uppercase font-semibold">En Proceso</p>
+            <span class="text-[10px] text-blue-600 opacity-75 group-hover:opacity-100 font-semibold">Ver tabla ↗</span>
+          </div>
+          <div class="flex items-baseline justify-between mt-1">
+            <p class="text-3xl font-extrabold text-blue-600" x-text="dashContarEstado('En Proceso')"></p>
+            <span class="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded"
+              x-text="dashPorcentaje('En Proceso') + '%'"></span>
+          </div>
+          <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
+            <div class="bg-blue-500 h-full" :style="'width:' + dashPorcentaje('En Proceso') + '%'"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOQUE 1: DESGLOSE POR EDIFICIO (AVANCE DE MIGRACIÓN POR SEDE) -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border">
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="font-bold text-slate-800">Avance por Edificio / Sede</h3>
+          <span class="text-xs text-slate-400">Clic en una tarjeta para filtrar Base Datos</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <template x-for="ed in statsPorEdificio()" :key="ed.raw">
+            <div @click="irABaseFiltrada({ edificio: ed.rawOriginal })"
+              class="p-3.5 bg-slate-50 hover:bg-blue-50/60 cursor-pointer rounded-xl border border-slate-200 transition space-y-2">
+              <div class="flex justify-between items-center">
+                <span class="font-extrabold text-sm text-slate-800" x-text="ed.nombre"></span>
+                <span class="font-extrabold text-slate-900 bg-white px-2 py-0.5 rounded border" x-text="ed.total + ' eq.'"></span>
+              </div>
+              <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden flex">
+                <div class="bg-emerald-500 h-full" :style="'width:' + (ed.total ? (ed.migrados / ed.total * 100) : 0) + '%'"></div>
+                <div class="bg-blue-500 h-full" :style="'width:' + (ed.total ? (ed.proceso / ed.total * 100) : 0) + '%'"></div>
+              </div>
+              <div class="flex justify-between text-[11px] font-semibold">
+                <span class="text-emerald-700" x-text="'Issabel: ' + ed.migrados"></span>
+                <span class="text-amber-700" x-text="'Denwa: ' + ed.pendientes"></span>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- BLOQUE 2: MARCAS Y MODELOS (TABLA DETALLADA CON DESGLOSE POR ESTADO Y EDIFICIOS) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Resumen por Marca y Tipo (4 cols) -->
+        <div class="lg:col-span-4 space-y-6">
+          <div class="bg-white p-5 rounded-xl shadow-sm border">
+            <h3 class="font-bold text-slate-800 mb-3">Cantidad por Marca</h3>
+            <div class="space-y-3 text-xs">
+              <template x-for="m in statsPorMarca()" :key="m.marca">
+                <div class="space-y-1">
+                  <div class="flex justify-between font-bold">
+                    <span class="text-slate-800" x-text="m.marca"></span>
+                    <span class="text-slate-600" x-text="m.total + ' (' + m.pct + '%)'"></span>
+                  </div>
+                  <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full"
+                      :class="m.marca === 'Yealink' ? 'bg-indigo-600' : (m.marca === 'Grandstream' ? 'bg-slate-800' : 'bg-blue-500')"
+                      :style="'width:' + m.pct + '%'"></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-xl shadow-sm border">
+            <div class="flex justify-between items-center mb-3">
+              <h3 class="font-bold text-slate-800">Cantidad por Tipo de Dispositivo</h3>
+              <span class="text-[11px] text-slate-400">Clic para ver tabla</span>
+            </div>
+            <div class="space-y-2 text-xs">
+              <template x-for="t in statsPorTipo()" :key="t.tipo">
+                <div @click="abrirModalTipo(t.tipo)"
+                  class="flex justify-between items-center p-2.5 rounded-lg bg-slate-50 hover:bg-blue-50/70 hover:border-blue-300 cursor-pointer border transition group">
+                  <span class="font-semibold text-slate-700 group-hover:text-blue-800" x-text="t.tipo"></span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[10px] text-slate-400 group-hover:text-blue-600 font-semibold">Ver ↗</span>
+                    <span class="font-extrabold text-slate-900 px-2.5 py-0.5 rounded bg-white border" x-text="t.total"></span>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabla Completa por Marca y Modelo (8 cols) -->
+        <div class="lg:col-span-8 bg-white rounded-xl shadow-sm border overflow-hidden flex flex-col">
+          <div class="p-4 border-b flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="font-bold text-slate-800">Desglose por Marca y Modelo</h3>
+              <p class="text-[11px] text-slate-400">Haz clic en cualquier modelo para ver sus equipos en Base Datos.</p>
+            </div>
+            <span class="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg"
+              x-text="statsPorModelo().length + ' modelos distintos'"></span>
+          </div>
+          <div class="overflow-x-auto max-h-[420px]">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-800 text-white uppercase sticky top-0">
+                <tr>
+                  <th class="px-3 py-2.5">Marca</th>
+                  <th class="px-3 py-2.5">Modelo</th>
+                  <th class="px-3 py-2.5 text-center">Total</th>
+                  <th class="px-3 py-2.5 text-center">Issabel</th>
+                  <th class="px-3 py-2.5 text-center">Denwa</th>
+                  <th class="px-3 py-2.5">Distribución por Edificio</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y">
+                <template x-for="mod in statsPorModelo()" :key="mod.marca + '_' + mod.modelo">
+                  <tr @click="irABaseFiltrada({ marca: mod.rawMarca, modelo: mod.rawModelo })" class="hover:bg-blue-50/70 cursor-pointer">
+                    <td class="px-3 py-2.5 font-semibold text-slate-600" x-text="mod.marca"></td>
+                    <td class="px-3 py-2.5 font-extrabold text-slate-900" x-text="mod.modelo"></td>
+                    <td class="px-3 py-2.5 text-center font-extrabold text-sm text-slate-900" x-text="mod.total"></td>
+                    <td class="px-3 py-2.5 text-center">
+                      <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold" x-text="mod.migrados"></span>
+                    </td>
+                    <td class="px-3 py-2.5 text-center">
+                      <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold" x-text="mod.pendientes"></span>
+                    </td>
+                    <td class="px-3 py-2.5 text-[11px] text-slate-500" x-text="mod.resumenEdificios"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOQUE 3: DESGLOSE POR ÁREA / SERVICIO (CON BUSCADOR PROPIO) -->
+      <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+        <div class="p-4 border-b flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h3 class="font-bold text-slate-800">Cantidad de Equipos por Área / Servicio y Modelos</h3>
+            <p class="text-[11px] text-slate-400">Detalle completo de qué modelos tiene cada sector (clic en una fila para ir a esa área).</p>
+          </div>
+          <input type="text" x-model="dashFiltroArea" placeholder="Buscar área (ej: Laboratorio, Quirofano, Finanzas)..."
+            class="border rounded-lg px-3 py-1.5 text-xs w-72 bg-slate-50">
+        </div>
+        <div class="overflow-x-auto max-h-[420px]">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-900 text-white uppercase sticky top-0">
+              <tr>
+                <th class="px-3 py-2.5">Área / Sector</th>
+                <th class="px-3 py-2.5">Edificio(s)</th>
+                <th class="px-3 py-2.5 text-center">Total</th>
+                <th class="px-3 py-2.5 text-center">Issabel</th>
+                <th class="px-3 py-2.5 text-center">Denwa</th>
+                <th class="px-3 py-2.5">Detalle de Modelos en el Área</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              <template x-for="ar in statsPorArea()" :key="ar.area">
+                <tr @click="irABaseFiltrada({ area: ar.rawArea })" class="hover:bg-blue-50/70 cursor-pointer">
+                  <td class="px-3 py-2.5 font-extrabold text-slate-900" x-text="ar.area"></td>
+                  <td class="px-3 py-2.5 text-slate-600" x-text="ar.edificios"></td>
+                  <td class="px-3 py-2.5 text-center font-extrabold text-sm text-slate-900" x-text="ar.total"></td>
+                  <td class="px-3 py-2.5 text-center">
+                    <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold" x-text="ar.migrados"></span>
+                  </td>
+                  <td class="px-3 py-2.5 text-center">
+                    <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold" x-text="ar.pendientes"></span>
+                  </td>
+                  <td class="px-3 py-2.5 text-[11px] text-slate-600 font-medium" x-text="ar.detalleModelos"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- MODAL: TABLA DE TELÉFONOS POR TARJETA KPI SELECCIONADA -->
+      <div x-show="kpiModal" x-transition
+        class="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4"
+        @click.self="kpiModal = null">
+        <div class="bg-white rounded-2xl max-w-6xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+          <!-- Cabecera Modal -->
+          <div class="px-6 py-4 bg-slate-900 text-white flex flex-wrap justify-between items-center gap-3 shrink-0">
+            <div>
+              <div class="flex items-center gap-2.5">
+                <h3 class="font-extrabold text-lg" x-text="kpiModal?.titulo || ''"></h3>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold"
+                  :class="{
+                    'bg-emerald-500 text-slate-950': kpiModal?.estado === 'Migrado Issabel',
+                    'bg-amber-400 text-slate-950': kpiModal?.estado === 'Pendiente Denwa',
+                    'bg-blue-500 text-white': kpiModal?.estado === 'En Proceso',
+                    'bg-slate-600 text-white': kpiModal?.estado === '__ALL__'
+                  }"
+                  x-text="equiposKpiModal().length + ' registros'"></span>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5"
+                x-text="dashEdificio === '__ALL__' ? 'Mostrando registros de toda la institución' : ('Filtrado por sede: ' + dashEdificio)"></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button @click="irABaseDesdeKpiModal()"
+                class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-100 transition">
+                ↗ Abrir en Base Datos
+              </button>
+              <button @click="kpiModal = null"
+                class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white transition">
+                ✕ Cerrar
+              </button>
+            </div>
+          </div>
+
+          <!-- Buscador rápido dentro del modal -->
+          <div class="px-6 py-3 bg-slate-50 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 text-xs">
+            <input type="text" x-model="kpiModalFiltroTexto"
+              placeholder="Buscar interno, IP, modelo, edificio, área o descripción..."
+              class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 w-full sm:w-96 focus:outline-none focus:border-blue-500">
+
+            <select x-model="kpiModalFiltroEdificio" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 font-semibold">
+              <option value="__ALL__">Todos los Edificios</option>
+              <template x-for="ed in edificiosUnicos()" :key="ed.val">
+                <option :value="ed.val" x-text="ed.label"></option>
+              </template>
+            </select>
+          </div>
+
+          <!-- Tabla filtrada -->
+          <div class="overflow-auto flex-1">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-800 text-white uppercase sticky top-0 z-10">
+                <tr>
+                  <th class="px-3 py-3">Interno</th>
+                  <th class="px-3 py-3">IP</th>
+                  <th class="px-3 py-3">Marca / Modelo</th>
+                  <th class="px-3 py-3">Edificio / Piso</th>
+                  <th class="px-3 py-3">Área</th>
+                  <th class="px-3 py-3">Descripción</th>
+                  <th class="px-3 py-3">Estado</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y">
+                <template x-if="equiposKpiModal().length === 0">
+                  <tr>
+                    <td colspan="7" class="px-4 py-10 text-center text-slate-400 text-sm">
+                      No hay registros en este estado con los filtros aplicados.
+                    </td>
+                  </tr>
+                </template>
+                <template x-for="eq in equiposKpiModal()" :key="eq.sip">
+                  <tr class="hover:bg-blue-50/50">
+                    <td class="px-3 py-2.5 font-extrabold text-sm text-slate-900" x-text="eq.sip"></td>
+                    <td class="px-3 py-2.5 font-mono">
+                      <a :href="'http://' + eq.ip" target="_blank" class="text-blue-600 hover:underline" x-text="eq.ip || '-'"></a>
+                    </td>
+                    <td class="px-3 py-2.5">
+                      <span class="font-bold text-slate-800" x-text="(eq.marca || '') + ' ' + (eq.modelo || '')"></span>
+                      <span class="block text-[10px] text-slate-400 font-mono" x-show="eq.mac" x-text="eq.mac"></span>
+                    </td>
+                    <td class="px-3 py-2.5 text-slate-600" x-text="(eq.edificio || 'Sin Edificio') + (eq.piso ? ' · ' + eq.piso : '')"></td>
+                    <td class="px-3 py-2.5 font-semibold text-slate-700" x-text="eq.area || '-'"></td>
+                    <td class="px-3 py-2.5 text-slate-700">
+                      <div x-text="eq.descripcion || '-'"></div>
+                      <div class="text-[10px] text-slate-400 italic truncate max-w-xs" x-show="eq.observaciones" x-text="eq.observaciones"></div>
+                    </td>
+                    <td class="px-3 py-2.5">
+                      <select :value="eq.estado" @change="cambiarEstado(eq, $event.target.value)"
+                        class="border rounded px-2 py-1 text-xs font-semibold"
+                        :class="{
+                          'bg-emerald-100 text-emerald-800': eq.estado === 'Migrado Issabel',
+                          'bg-amber-100 text-amber-800': eq.estado === 'Pendiente Denwa',
+                          'bg-blue-100 text-blue-800': eq.estado === 'En Proceso'
+                        }">
+                        <template x-for="est in estadosDisponibles()" :key="est">
+                          <option :value="est" x-text="est" :selected="eq.estado === est"></option>
+                        </template>
+                      </select>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL: TABLA DE EQUIPOS POR TIPO DE DISPOSITIVO -->
+      <div x-show="tipoModal" x-transition
+        class="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4"
+        @click.self="tipoModal = null">
+        <div class="bg-white rounded-2xl max-w-6xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+          <!-- Cabecera Modal -->
+          <div class="px-6 py-4 bg-slate-900 text-white flex flex-wrap justify-between items-center gap-3 shrink-0">
+            <div>
+              <div class="flex items-center gap-2.5">
+                <h3 class="font-extrabold text-lg" x-text="'Tipo de Dispositivo: ' + (tipoModal || '')"></h3>
+                <span class="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-xs font-bold"
+                  x-text="equiposTipoModal().length + ' registros'"></span>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">
+                Total tipo: <b class="text-white" x-text="equiposTipoModalTotal().length"></b> ·
+                Issabel: <b class="text-emerald-400" x-text="equiposTipoModalTotal().filter(e => (e.estado||'').toLowerCase() === 'migrado issabel').length"></b> ·
+                Denwa: <b class="text-amber-400" x-text="equiposTipoModalTotal().filter(e => (e.estado||'').toLowerCase() !== 'migrado issabel').length"></b>
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button @click="tipoModal = null"
+                class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white transition">
+                ✕ Cerrar
+              </button>
+            </div>
+          </div>
+
+          <!-- Filtros rápidos dentro del modal -->
+          <div class="px-6 py-3 bg-slate-50 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 text-xs">
+            <input type="text" x-model="tipoModalFiltroTexto"
+              placeholder="Buscar interno, IP, modelo, edificio, área o descripción..."
+              class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 w-full sm:w-80 focus:outline-none focus:border-blue-500">
+
+            <div class="flex flex-wrap items-center gap-2">
+              <select x-model="tipoModalFiltroEdificio" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 font-semibold">
+                <option value="__ALL__">Todos los Edificios</option>
+                <template x-for="ed in edificiosUnicos()" :key="ed.val">
+                  <option :value="ed.val" x-text="ed.label"></option>
+                </template>
+              </select>
+
+              <select x-model="tipoModalFiltroEstado" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 font-semibold">
+                <option value="__ALL__">Todos los Estados</option>
+                <template x-for="est in estadosDisponibles()" :key="est">
+                  <option :value="est" x-text="est"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+
+          <!-- Tabla filtrada -->
+          <div class="overflow-auto flex-1">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-800 text-white uppercase sticky top-0 z-10">
+                <tr>
+                  <th class="px-3 py-3">Interno</th>
+                  <th class="px-3 py-3">IP</th>
+                  <th class="px-3 py-3">Marca / Modelo</th>
+                  <th class="px-3 py-3">Edificio / Piso</th>
+                  <th class="px-3 py-3">Área</th>
+                  <th class="px-3 py-3">Descripción</th>
+                  <th class="px-3 py-3">Estado</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y">
+                <template x-if="equiposTipoModal().length === 0">
+                  <tr>
+                    <td colspan="7" class="px-4 py-10 text-center text-slate-400 text-sm">
+                      No hay registros de este tipo con los filtros aplicados.
+                    </td>
+                  </tr>
+                </template>
+                <template x-for="eq in equiposTipoModal()" :key="eq.sip">
+                  <tr class="hover:bg-blue-50/50">
+                    <td class="px-3 py-2.5 font-extrabold text-sm text-slate-900" x-text="eq.sip"></td>
+                    <td class="px-3 py-2.5 font-mono">
+                      <a :href="'http://' + eq.ip" target="_blank" class="text-blue-600 hover:underline" x-text="eq.ip || '-'"></a>
+                    </td>
+                    <td class="px-3 py-2.5">
+                      <span class="font-bold text-slate-800" x-text="(eq.marca || '') + ' ' + (eq.modelo || '')"></span>
+                      <span class="block text-[10px] text-slate-400 font-mono" x-show="eq.mac" x-text="eq.mac"></span>
+                    </td>
+                    <td class="px-3 py-2.5 text-slate-600" x-text="(eq.edificio || 'Sin Edificio') + (eq.piso ? ' · ' + eq.piso : '')"></td>
+                    <td class="px-3 py-2.5 font-semibold text-slate-700" x-text="eq.area || '-'"></td>
+                    <td class="px-3 py-2.5 text-slate-700">
+                      <div x-text="eq.descripcion || '-'"></div>
+                      <div class="text-[10px] text-slate-400 italic truncate max-w-xs" x-show="eq.observaciones" x-text="eq.observaciones"></div>
+                    </td>
+                    <td class="px-3 py-2.5">
+                      <select :value="eq.estado" @change="cambiarEstado(eq, $event.target.value)"
+                        class="border rounded px-2 py-1 text-xs font-semibold"
+                        :class="{
+                          'bg-emerald-100 text-emerald-800': eq.estado === 'Migrado Issabel',
+                          'bg-amber-100 text-amber-800': eq.estado === 'Pendiente Denwa',
+                          'bg-blue-100 text-blue-800': eq.estado === 'En Proceso'
+                        }">
+                        <template x-for="est in estadosDisponibles()" :key="est">
+                          <option :value="est" x-text="est" :selected="eq.estado === est"></option>
+                        </template>
+                      </select>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. BASE DATOS (CON FILTROS CORREGIDOS + EDICIÓN COMPLETA EN GOOGLE SHEET) -->
+    <section x-show="vista === 'base'" class="space-y-4">
+      <div class="flex flex-wrap gap-3 justify-between items-center">
+        <div>
+          <h2 class="text-2xl font-bold">Base de Datos de Internos</h2>
+          <p class="text-xs text-slate-500">
+            Mostrando <b x-text="equiposFiltrados().length"></b> de <b x-text="equipos.length"></b> equipos · Haz clic en <b>Editar</b> para modificar cualquier campo en Google Sheets.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="text" x-model="filtroTexto" placeholder="Buscar interno, IP, modelo, área o desc..."
+            class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs w-64 focus:outline-none focus:border-blue-500">
+
+          <!-- Filtro Edificio (corregido: __ALL__ para todos, __EMPTY__ para Sin Edificio) -->
+          <select x-model="filtroEdificio" class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold">
+            <option value="__ALL__">Todos los Edificios</option>
+            <template x-for="ed in edificiosUnicos()" :key="ed.val">
+              <option :value="ed.val" x-text="ed.label"></option>
+            </template>
+          </select>
+
+          <!-- Filtro Área -->
+          <select x-model="filtroArea" class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold max-w-[180px]">
+            <option value="__ALL__">Todas las Áreas</option>
+            <template x-for="ar in areasUnicas()" :key="ar.val">
+              <option :value="ar.val" x-text="ar.label"></option>
+            </template>
+          </select>
+
+          <!-- Filtro Marca/Modelo -->
+          <select x-model="filtroModelo" @change="filtroMarca = '__ALL__'" class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold">
+            <option value="__ALL__">Todos los Modelos</option>
+            <template x-for="m in modelosUnicos()" :key="m.val">
+              <option :value="m.val" x-text="m.label"></option>
+            </template>
+          </select>
+
+          <!-- Filtro Estado -->
+          <select x-model="filtroEstado" class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold">
+            <option value="__ALL__">Todos los Estados</option>
+            <template x-for="est in estadosDisponibles()" :key="est">
+              <option :value="est" x-text="est"></option>
+            </template>
+          </select>
+
+          <!-- Botón Limpiar Filtros -->
+          <button x-show="hayFiltrosActivos()" @click="limpiarFiltrosBase()"
+            class="px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold">
+            ✕ Limpiar
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-800 text-white text-xs uppercase">
+            <tr>
+              <th class="px-3 py-3">Interno</th>
+              <th class="px-3 py-3">IP</th>
+              <th class="px-3 py-3">Equipo</th>
+              <th class="px-3 py-3">Edificio / Piso</th>
+              <th class="px-3 py-3">Área</th>
+              <th class="px-3 py-3">Descripción</th>
+              <th class="px-3 py-3">Estado</th>
+              <th class="px-3 py-3 text-center">Acción</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            <template x-if="equiposFiltrados().length === 0">
+              <tr>
+                <td colspan="8" class="px-4 py-10 text-center text-slate-400 text-sm">
+                  No se encontraron internos con los filtros aplicados.
+                </td>
+              </tr>
+            </template>
+            <template x-for="eq in equiposFiltrados()" :key="eq.sip">
+              <tr class="hover:bg-slate-50">
+                <td class="px-3 py-2.5 font-bold" x-text="eq.sip"></td>
+                <td class="px-3 py-2.5 font-mono text-xs">
+                  <a :href="'http://' + eq.ip" target="_blank" class="text-blue-600 hover:underline" x-text="eq.ip"></a>
+                </td>
+                <td class="px-3 py-2.5 text-xs">
+                  <span class="font-semibold text-slate-800" x-text="eq.marca + ' ' + eq.modelo"></span>
+                  <span class="block text-[10px] text-slate-400 font-mono" x-show="eq.mac" x-text="eq.mac"></span>
+                </td>
+                <td class="px-3 py-2.5 text-xs" x-text="(eq.edificio || 'Sin Edificio') + (eq.piso ? ' · ' + eq.piso : '')"></td>
+                <td class="px-3 py-2.5 text-xs font-medium" x-text="eq.area || '-'"></td>
+                <td class="px-3 py-2.5 text-xs">
+                  <div x-text="eq.descripcion || '-'"></div>
+                  <div class="text-[10px] text-slate-400 italic truncate max-w-xs" x-show="eq.observaciones" x-text="eq.observaciones"></div>
+                </td>
+                <td class="px-3 py-2.5">
+                  <select :value="eq.estado" @change="cambiarEstado(eq, $event.target.value)"
+                    class="border rounded px-2 py-1 text-xs font-semibold"
+                    :class="{
+                      'bg-emerald-100 text-emerald-800': eq.estado === 'Migrado Issabel',
+                      'bg-amber-100 text-amber-800': eq.estado === 'Pendiente Denwa',
+                      'bg-blue-100 text-blue-800': eq.estado === 'En Proceso'
+                    }">
+                    <template x-for="est in estadosDisponibles()" :key="est">
+                      <option :value="est" x-text="est" :selected="eq.estado === est"></option>
+                    </template>
+                  </select>
+                </td>
+                <td class="px-3 py-2.5 text-center">
+                  <button @click="abrirModalEditarEquipo(eq)"
+                    class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 text-xs font-bold border border-slate-200 transition">
+                    ✎ Editar
+                  </button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- MODAL DE EDICIÓN COMPLETA DE EQUIPO (SINCRONIZA CON GOOGLE SHEETS) -->
+      <div x-show="equipoEditando" x-transition
+        class="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4"
+        @click.self="equipoEditando = null">
+        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden">
+          <div class="px-6 py-4 bg-slate-900 text-white flex justify-between items-center">
+            <div>
+              <h3 class="font-extrabold text-base" x-text="'Editar Interno ' + (equipoEditando?.sip || '')"></h3>
+              <p class="text-xs text-slate-400">Los cambios se guardan directamente en tu Google Sheet (fila <span x-text="equipoEditando?.row"></span>).</p>
+            </div>
+            <button @click="equipoEditando = null" class="text-slate-400 hover:text-white text-sm font-bold">✕</button>
+          </div>
+
+          <template x-if="equipoEditando">
+            <div class="p-6 space-y-4 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">SIP Extension (Solo lectura):</label>
+                  <input type="text" :value="equipoEditando.sip" disabled
+                    class="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 font-extrabold text-slate-600">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Dirección IP:</label>
+                  <input type="text" x-model="equipoEditando.ip" placeholder="Ej: 192.168.10.50"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">MAC Address:</label>
+                  <input type="text" x-model="equipoEditando.mac" placeholder="Ej: 00:0B:82:..."
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-blue-500">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Marca:</label>
+                  <input type="text" x-model="equipoEditando.marca" list="lista-marcas"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                  <datalist id="lista-marcas">
+                    <option value="Grandstream"></option>
+                    <option value="Yealink"></option>
+                    <option value="Hikvision"></option>
+                  </datalist>
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Modelo:</label>
+                  <input type="text" x-model="equipoEditando.modelo" list="lista-modelos"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                  <datalist id="lista-modelos">
+                    <template x-for="m in modelosUnicos()" :key="m.val">
+                      <option x-show="m.val !== '__EMPTY__'" :value="m.val"></option>
+                    </template>
+                  </datalist>
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Tipo:</label>
+                  <input type="text" x-model="equipoEditando.tipo" placeholder="Ej: Telefono IP / Portero"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Edificio / Sede:</label>
+                  <input type="text" x-model="equipoEditando.edificio" list="lista-edificios"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                  <datalist id="lista-edificios">
+                    <template x-for="ed in edificiosUnicos()" :key="ed.val">
+                      <option x-show="ed.val !== '__EMPTY__'" :value="ed.val"></option>
+                    </template>
+                  </datalist>
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Piso:</label>
+                  <input type="text" x-model="equipoEditando.piso" placeholder="Ej: PB / 1° Piso"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Área / Sector:</label>
+                  <input type="text" x-model="equipoEditando.area" list="lista-areas"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                  <datalist id="lista-areas">
+                    <template x-for="ar in areasUnicas()" :key="ar.val">
+                      <option x-show="ar.val !== '__EMPTY__'" :value="ar.val"></option>
+                    </template>
+                  </datalist>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                  <label class="block font-bold text-slate-600 mb-1">Descripción / Usuario / Puesto:</label>
+                  <input type="text" x-model="equipoEditando.descripcion"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Estado Migración:</label>
+                  <select x-model="equipoEditando.estado" class="w-full border border-slate-300 rounded-lg px-3 py-2 font-bold bg-white">
+                    <template x-for="est in estadosDisponibles()" :key="est">
+                      <option :value="est" x-text="est"></option>
+                    </template>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-600 mb-1">Observaciones:</label>
+                <input type="text" x-model="equipoEditando.observaciones" placeholder="Notas técnicas, BLF, contraseña, etc."
+                  class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+              </div>
+
+              <div class="pt-3 border-t flex justify-end gap-2">
+                <button @click="equipoEditando = null"
+                  class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600 hover:bg-slate-50">
+                  Cancelar
+                </button>
+                <button @click="guardarEdicionEquipo()" :disabled="guardandoEquipo"
+                  class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow disabled:opacity-50">
+                  <span x-text="guardandoEquipo ? 'Guardando en Google Sheet...' : '💾 Guardar Cambios'"></span>
+                </button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. MATRIZ TEST -->
+    <section x-show="vista === 'test'" class="space-y-6">
+      <div class="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h2 class="text-2xl font-bold">Matriz Test · Certificación por Modelo Migrado</h2>
+          <p class="text-xs text-slate-500">Valida cada modelo migrado a Issabel contra todo el parque Denwa (guardado en checklist_tests.json).</p>
+        </div>
+        <div class="flex bg-white border rounded-lg p-1 text-xs font-semibold shadow-sm">
+          <button @click="subVistaTest = 'diagrama'"
+            :class="subVistaTest === 'diagrama' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+            class="px-3.5 py-1.5 rounded-md transition">
+            Esquema Visual (Checklist)
+          </button>
+          <button @click="subVistaTest = 'exitosos'"
+            :class="subVistaTest === 'exitosos' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+            class="px-3.5 py-1.5 rounded-md transition flex items-center gap-1.5">
+            <span>Tabla Modelos Validados OK</span>
+            <span class="px-1.5 py-0.2 rounded-full text-[11px] font-bold"
+              :class="subVistaTest === 'exitosos' ? 'bg-white text-emerald-700' : 'bg-emerald-100 text-emerald-800'"
+              x-text="modelosValidadosExitosos().length"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- SUB-VISTA A: DIAGRAMA VISUAL RADIAL -->
+      <div x-show="subVistaTest === 'diagrama'" class="bg-white rounded-2xl shadow-sm border p-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b border-slate-200">
+          <div class="flex items-center gap-4 text-xs">
+            <span class="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+              <span class="w-4 h-1 bg-slate-300 inline-block rounded"></span> Pendiente
+            </span>
+            <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-600">
+              <span class="w-4 h-1 bg-emerald-500 inline-block rounded"></span> ✔ Validado OK (Ida y Vuelta)
+            </span>
+            <span class="inline-flex items-center gap-1.5 font-semibold text-rose-600">
+              <span class="w-4 h-1 bg-rose-500 inline-block rounded"></span> ✕ Fallo Comunicación
+            </span>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <span x-show="guardandoJson" class="text-xs font-semibold text-blue-600">Guardando en JSON...</span>
+            <div class="text-xs font-bold px-3 py-1.5 rounded-full"
+              :class="esModeloOrigenCompleto(modeloOrigenSel) ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-700'"
+              x-text="(getModeloOrigenObj()?.modelo || '-') + ' → Modelos Denwa OK: ' + contarModelosCompletos(modeloOrigenSel) + ' / ' + matrizModelos().length">
+            </div>
+          </div>
+        </div>
+
+        <div class="relative grid grid-cols-1 lg:grid-cols-12 items-center gap-4">
+          <div class="lg:col-span-4 z-10 flex flex-col items-center">
+            <div class="w-full max-w-sm bg-slate-900 text-white rounded-2xl p-5 shadow-lg border-2"
+              :class="esModeloOrigenCompleto(modeloOrigenSel) ? 'border-emerald-400' : 'border-slate-700'">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                  ● Modelos Migrados en Issabel
+                </span>
+                <span class="text-xs text-slate-400" x-text="modelosEnIssabel().length + ' modelos'"></span>
+              </div>
+
+              <h3 class="text-lg font-extrabold tracking-wide text-white mt-2">MODELO MIGRADO</h3>
+              <p class="text-xs text-slate-400 mb-3">Selecciona el modelo migrado para validar llamadas:</p>
+
+              <label class="block text-[11px] text-slate-300 mb-1 font-semibold">Modelo en Issabel:</label>
+              <select x-model="modeloOrigenSel" @change="alCambiarModeloOrigen()"
+                class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-400">
+                <template x-for="mod in modelosEnIssabel()" :key="mod.key">
+                  <option :value="mod.key"
+                    x-text="(esModeloOrigenCompleto(mod.key) ? '✅ ' : '⬜ ') + mod.marca + ' ' + mod.modelo + ' (' + mod.equipos.length + ' mig.)'"></option>
+                </template>
+              </select>
+
+              <div class="mt-3">
+                <label class="block text-[11px] text-slate-300 mb-1 font-semibold">Interno de este modelo usado para probar:</label>
+                <select x-model="pilotoSipDeModelo" @change="cambiarPilotoSipDeModelo()"
+                  class="w-full bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-emerald-300 font-bold focus:outline-none focus:border-emerald-400">
+                  <template x-for="eq in (getModeloOrigenObj()?.equipos || [])" :key="eq.sip">
+                    <option :value="eq.sip"
+                      x-text="'INT ' + eq.sip + ' · ' + (eq.descripcion || eq.area || eq.ip)"></option>
+                  </template>
+                </select>
+              </div>
+
+              <div class="mt-3 bg-slate-800/90 rounded-xl p-3.5 border border-slate-700 space-y-1.5 text-xs">
+                <div class="flex justify-between">
+                  <span class="text-slate-400">Marca / Modelo:</span>
+                  <span class="font-extrabold text-emerald-400" x-text="(getModeloOrigenObj()?.marca || '') + ' ' + (getModeloOrigenObj()?.modelo || '')"></span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-400">Equipos en Issabel:</span>
+                  <span class="font-bold text-white" x-text="(getModeloOrigenObj()?.equipos?.length || 0) + ' equipo(s)'"></span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-400">Interno Prueba / IP:</span>
+                  <span class="font-mono text-slate-200" x-text="'INT ' + (getPilotoObj()?.sip || '-') + ' · ' + (getPilotoObj()?.ip || '-')"></span>
+                </div>
+                <div class="pt-1 border-t border-slate-700">
+                  <span class="text-slate-400 block">Ubicación del Interno Prueba:</span>
+                  <span class="font-medium text-slate-100" x-text="getPilotoObj()?.descripcion || 'Sin descripción'"></span>
+                  <span class="block text-[11px] text-slate-400" x-text="(getPilotoObj()?.edificio || '') + ' · ' + (getPilotoObj()?.area || '')"></span>
+                </div>
+              </div>
+
+              <div class="mt-4 pt-3 border-t border-slate-700 flex items-center justify-between text-xs">
+                <span class="text-slate-400">Estado Modelo:</span>
+                <span x-show="esModeloOrigenCompleto(modeloOrigenSel)" class="px-2.5 py-1 rounded bg-emerald-500 text-slate-950 font-extrabold">
+                  ✔ MODELO OK (EN TABLA)
+                </span>
+                <span x-show="!esModeloOrigenCompleto(modeloOrigenSel)" class="px-2.5 py-1 rounded bg-slate-800 text-amber-300 font-semibold border border-slate-700">
+                  En progreso (<span x-text="contarModelosCompletos(modeloOrigenSel)"></span>/<span x-text="matrizModelos().length"></span>)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hidden lg:block lg:col-span-2 self-stretch relative select-none">
+            <svg class="w-full h-full min-h-[640px]" viewBox="0 0 160 640" preserveAspectRatio="none">
+              <template x-for="(fila, idx) in matrizModelos()" :key="fila.modelo">
+                <g>
+                  <line
+                    x1="4" y1="320"
+                    x2="156" :y2="calcY(idx, matrizModelos().length)"
+                    :stroke="colorLinea(fila.modelo)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                  />
+                  <circle cx="156" :cy="calcY(idx, matrizModelos().length)" r="4.5" :fill="colorLinea(fila.modelo)" />
+                </g>
+              </template>
+              <circle cx="4" cy="320" r="6.5" fill="#10b981" />
+            </svg>
+          </div>
+
+          <div class="lg:col-span-6 z-10 space-y-2.5">
+            <template x-for="fila in matrizModelos()" :key="fila.modelo">
+              <div class="rounded-xl border-2 p-3 transition shadow-sm"
+                :class="{
+                  'bg-emerald-50/70 border-emerald-500': estadoModelo(fila.modelo) === 'completo',
+                  'bg-rose-50/70 border-rose-500': estadoModelo(fila.modelo) === 'fallo',
+                  'bg-white border-slate-200 hover:border-slate-300': estadoModelo(fila.modelo) === 'pendiente'
+                }">
+
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded text-[11px] font-bold uppercase"
+                      :class="fila.marca === 'Yealink' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-800 text-white'"
+                      x-text="fila.marca"></span>
+                    <span class="font-extrabold text-sm text-slate-900" x-text="fila.modelo"></span>
+                    <span class="text-xs font-semibold text-slate-500" x-text="'(' + fila.total + ' eq.)'"></span>
+                  </div>
+
+                  <div class="flex items-center gap-2 text-xs">
+                    <button type="button"
+                      @click="seleccionarResultadoModelo(fila.modelo, 'ok')"
+                      :class="estadoModelo(fila.modelo) === 'completo'
+                        ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300'"
+                      class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border font-bold transition"
+                      title="Validado OK (Ida y vuelta de llamada exitosa)">
+                      <span>✔</span>
+                      <span>Validado OK</span>
+                    </button>
+
+                    <button type="button"
+                      @click="seleccionarResultadoModelo(fila.modelo, 'fallo')"
+                      :class="estadoModelo(fila.modelo) === 'fallo'
+                        ? 'bg-rose-600 text-white border-rose-700 shadow-sm'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300'"
+                      class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border font-bold transition"
+                      title="Fallo en la comunicación">
+                      <span>✕</span>
+                      <span>Fallo</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="mt-2 pt-2 border-t border-slate-200/80 grid grid-cols-1 md:grid-cols-12 gap-2 items-center text-xs">
+                  <div class="md:col-span-5">
+                    <select :value="getTargetSip(fila)" @change="cambiarTargetModelo(fila.modelo, $event.target.value)"
+                      class="w-full border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold bg-white text-slate-800">
+                      <template x-for="cand in fila.candidatos" :key="cand.sip">
+                        <option :value="cand.sip"
+                          :selected="getTargetSip(fila) === cand.sip"
+                          x-text="'INT ' + cand.sip + ' · ' + (cand.descripcion || cand.area || cand.ip)"></option>
+                      </template>
+                    </select>
+                  </div>
+
+                  <div class="md:col-span-5 text-slate-600 leading-tight">
+                    <div class="font-bold text-slate-800 truncate" x-text="getEquipoModelo(fila)?.descripcion || 'Sin descripción'"></div>
+                    <div class="text-[11px] text-slate-500 truncate"
+                      x-text="(getEquipoModelo(fila)?.edificio || 'S/E') + ' · ' + (getEquipoModelo(fila)?.area || '') + ' · IP ' + (getEquipoModelo(fila)?.ip || '')"></div>
+                  </div>
+
+                  <div class="md:col-span-2 flex justify-end">
+                    <button @click="hacerPing(getEquipoModelo(fila))"
+                      class="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-[11px] font-bold text-slate-700"
+                      :title="'Ping a ' + getEquipoModelo(fila)?.ip">
+                      <span x-text="pingStatus[getEquipoModelo(fila)?.ip] || 'Ping'"></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-VISTA B: VISUALIZADOR DE RESULTADOS POR MARCA Y MODELO (OK Y ERRORES) -->
+      <div x-show="subVistaTest === 'exitosos'" class="space-y-4">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-slate-900 text-sm">Matriz de Homologación · Estado de Pruebas por Modelo Migrado</h3>
+            <p class="text-xs text-slate-600 mt-0.5">Muestra los modelos migrados en Issabel que tienen pruebas registradas: homologados 100% OK o con fallos de comunicación detectados.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">
+              100% OK: <span x-text="modelosValidadosExitosos().length"></span> / <span x-text="modelosEnIssabel().length"></span>
+            </span>
+            <span class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">
+              Con Fallo: <span x-text="modelosConFallo().length"></span>
+            </span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border overflow-x-auto">
+          <table class="w-full text-xs text-left select-none">
+            <thead class="bg-slate-900 text-white uppercase">
+              <tr>
+                <th class="px-3 py-3">MARCA Y MODELO TELEFONO</th>
+                <th class="px-3 py-3">Interno Piloto Probado</th>
+                <template x-for="fila in matrizModelos()" :key="fila.modelo">
+                  <th class="px-2 py-3 text-center" x-text="fila.modelo"></th>
+                </template>
+                <th class="px-3 py-3 text-center">Validado Por</th>
+                <th class="px-3 py-3 text-center">Estado Final</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              <template x-if="modelosEnTablaMatriz().length === 0">
+                <tr>
+                  <td :colspan="matrizModelos().length + 4" class="px-4 py-10 text-center text-slate-400 text-sm">
+                    Aún no hay ningún modelo con pruebas marcadas como Validado OK o Fallo. Marca resultados en el Esquema Visual para verlos listados aquí.
+                  </td>
+                </tr>
+              </template>
+              <template x-for="item in modelosEnTablaMatriz()" :key="item.key">
+                <tr :class="item.tieneFallo ? 'bg-rose-50/40' : 'bg-white'">
+                  <td class="px-3 py-3">
+                    <div class="font-extrabold text-sm text-slate-900" x-text="item.marca + ' ' + item.modelo"></div>
+                    <div class="text-[11px] font-semibold"
+                      :class="item.tieneFallo ? 'text-rose-700' : 'text-emerald-700'"
+                      x-text="item.cantidadMigrados + ' equipo(s) migrado(s) en Issabel'"></div>
+                  </td>
+                  <td class="px-3 py-3">
+                    <div class="font-bold text-slate-800" x-text="'INT ' + (item.pilotoEquipo?.sip || '-')"></div>
+                    <div class="text-[11px] text-slate-500" x-text="(item.pilotoEquipo?.descripcion || 'Sin desc.') + ' · ' + (item.pilotoEquipo?.edificio || '')"></div>
+                  </td>
+                  <template x-for="fila in matrizModelos()" :key="fila.modelo">
+                    <td class="px-2 py-3 text-center">
+                      <template x-if="item.modelos[fila.modelo]?.ok || (item.modelos[fila.modelo]?.ida && item.modelos[fila.modelo]?.vuelta)">
+                        <div>
+                          <span class="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[11px]"
+                            :title="'Validado OK con INT ' + (item.modelos[fila.modelo]?.target_sip || '-')">
+                            ✔ OK
+                          </span>
+                          <div class="text-[10px] text-slate-400 mt-0.5" x-text="'vs ' + (item.modelos[fila.modelo]?.target_sip || '-')"></div>
+                        </div>
+                      </template>
+                      <template x-if="item.modelos[fila.modelo]?.fallo && !(item.modelos[fila.modelo]?.ok || (item.modelos[fila.modelo]?.ida && item.modelos[fila.modelo]?.vuelta))">
+                        <div>
+                          <span class="inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[11px]"
+                            :title="'Fallo de comunicación con INT ' + (item.modelos[fila.modelo]?.target_sip || '-')">
+                            ✕ FALLO
+                          </span>
+                          <div class="text-[10px] text-rose-600 font-semibold mt-0.5" x-text="'vs ' + (item.modelos[fila.modelo]?.target_sip || '-')"></div>
+                        </div>
+                      </template>
+                      <template x-if="!item.modelos[fila.modelo]?.ok && !item.modelos[fila.modelo]?.fallo && !(item.modelos[fila.modelo]?.ida && item.modelos[fila.modelo]?.vuelta)">
+                        <div>
+                          <span class="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-500 font-semibold text-[11px]">
+                            —
+                          </span>
+                          <div class="text-[10px] text-slate-400 mt-0.5">Pend.</div>
+                        </div>
+                      </template>
+                    </td>
+                  </template>
+                  <td class="px-3 py-3 text-center text-slate-600">
+                    <div class="font-semibold" x-text="item.tecnico"></div>
+                    <div class="text-[10px] text-slate-400" x-text="item.updated_at"></div>
+                  </td>
+                  <td class="px-3 py-3 text-center">
+                    <span x-show="item.todosOk" class="px-2.5 py-1 rounded-full bg-emerald-600 text-white font-extrabold text-[11px]">
+                      ✔ OK
+                    </span>
+                    <span x-show="!item.todosOk && item.tieneFallo" class="px-2.5 py-1 rounded-full bg-rose-600 text-white font-extrabold text-[11px]">
+                      ✕ CON ERROR (<span x-text="item.cantidadFallos"></span>)
+                    </span>
+                    <span x-show="!item.todosOk && !item.tieneFallo" class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">
+                      PARCIAL (<span x-text="item.cantidadOk"></span>/<span x-text="matrizModelos().length"></span>)
+                    </span>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. DOCUMENTACIÓN Y REPOSITORIO TÉCNICO -->
+    <section x-show="vista === 'docs'" class="space-y-6">
+      <div class="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-800">Documentación y Archivos · Issabel</h2>
+          <p class="text-xs text-slate-500">Sube diagramas, planillas Excel, manuales Word/PDF o redacta guías técnicas con formato e imágenes para todo el equipo.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button @click="abrirEditorNuevaNota()"
+            class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition">
+            + Redactar Documento / Guía
+          </button>
+          <button @click="mostrarModalSubida = !mostrarModalSubida"
+            class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition">
+            ⬆ Subir Archivos (.xlsx, .docx, .png, .pdf)
+          </button>
+        </div>
+      </div>
+
+      <!-- PANEL DE SUBIDA -->
+      <div x-show="mostrarModalSubida" x-transition class="bg-white rounded-2xl border-2 border-dashed border-blue-400 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="space-y-1">
+            <h3 class="font-bold text-sm text-slate-900">Subir Archivos al Repositorio Local</h3>
+            <p class="text-xs text-slate-500">Selecciona uno o varios archivos (Excel, Word, PNG, PDF).</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select x-model="uploadCategoria" class="border rounded-lg px-3 py-2 text-xs font-semibold bg-slate-50">
+              <option value="Flujos y Diagramas">Flujos y Diagramas</option>
+              <option value="Planillas Extensiones / Grupos">Planillas Extensiones / Grupos</option>
+              <option value="Manuales Aprovisionamiento">Manuales Aprovisionamiento</option>
+              <option value="General">General</option>
+            </select>
+            <label class="cursor-pointer px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">
+              <span x-text="subiendoArchivo ? 'Subiendo...' : 'Seleccionar Archivos'"></span>
+              <input type="file" multiple class="hidden" @change="subirArchivosSeleccionados($event)">
+            </label>
+            <button @click="mostrarModalSubida = false" class="px-3 py-2 text-xs text-slate-500 hover:text-slate-800">Cerrar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- EDITOR DE DOCUMENTOS ENRIQUECIDO -->
+      <div x-show="mostrarEditorNota" x-transition class="bg-white rounded-2xl border border-slate-300 shadow-lg p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+          <h3 class="font-extrabold text-base text-slate-900" x-text="notaEditando.id ? 'Editar Documento Técnico' : 'Nuevo Documento Técnico'"></h3>
+          <button @click="mostrarEditorNota = false" class="text-xs font-semibold text-slate-500 hover:text-slate-800">✕ Cancelar</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold text-slate-600 mb-1">Título del Documento:</label>
+            <input type="text" x-model="notaEditando.titulo" placeholder="Ej: Flujo de derivación a Queues y Grupos en Issabel"
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none focus:border-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Categoría:</label>
+            <select x-model="notaEditando.categoria" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="Procedimiento">Procedimiento</option>
+              <option value="Flujos y Dialplan">Flujos y Dialplan</option>
+              <option value="Aprovisionamiento">Aprovisionamiento</option>
+              <option value="Configuración Red / SIP">Configuración Red / SIP</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-2 rounded-lg border border-slate-200 text-xs">
+          <button type="button" @click="execFormat('bold')" class="px-2.5 py-1.5 rounded bg-white border hover:bg-slate-50 font-extrabold">B</button>
+          <button type="button" @click="execFormat('italic')" class="px-2.5 py-1.5 rounded bg-white border hover:bg-slate-50 italic font-serif">I</button>
+          <button type="button" @click="execFormat('underline')" class="px-2.5 py-1.5 rounded bg-white border hover:bg-slate-50 underline">U</button>
+          <span class="h-5 w-px bg-slate-300 mx-1"></span>
+          <button type="button" @click="execFormat('formatBlock', 'H3')" class="px-2.5 py-1.5 rounded bg-white border hover:bg-slate-50 font-bold">Subtítulo</button>
+          <button type="button" @click="execFormat('insertUnorderedList')" class="px-2.5 py-1.5 rounded bg-white border hover:bg-slate-50">• Lista</button>
+          <button type="button" @click="execFormat('insertOrderedList')" class="px-2.5 py-1.5 rounded bg-white border hover:bg-slate-50">1. Numerada</button>
+          <span class="h-5 w-px bg-slate-300 mx-1"></span>
+          <label class="cursor-pointer px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1">
+            <span>🖼 Insertar Imagen</span>
+            <input type="file" accept="image/*" class="hidden" @change="insertarImagenEnEditor($event)">
+          </label>
+          <span class="text-[11px] text-slate-500 ml-2">Tip: También puedes pegar capturas directo con <b>Ctrl+V</b></span>
+        </div>
+
+        <div x-ref="editorBox"
+          contenteditable="true"
+          @paste="manejarPegadoImagen($event)"
+          data-placeholder="Escribe aquí el procedimiento, pasos de configuración, notas de internos o pega capturas de pantalla..."
+          class="editor-area min-h-[240px] max-h-[460px] overflow-y-auto border border-slate-300 rounded-xl p-4 text-sm leading-relaxed bg-white focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button @click="mostrarEditorNota = false" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600 hover:bg-slate-50">Cancelar</button>
+          <button @click="guardarNota()" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow">💾 Guardar Documento</button>
+        </div>
+      </div>
+
+      <!-- FILTRO DOCUMENTACIÓN -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border shadow-sm">
+        <input type="text" x-model="filtroDocs" placeholder="Filtrar documentos, diagramas o archivos por nombre..."
+          class="border rounded-lg px-3 py-1.5 text-xs w-full md:w-80">
+        <div class="flex gap-2 text-xs font-semibold">
+          <button @click="tabDocs = 'todos'" :class="tabDocs === 'todos' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg">Todos</button>
+          <button @click="tabDocs = 'archivos'" :class="tabDocs === 'archivos' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg">
+            Archivos (<span x-text="docsDb.archivos?.length || 0"></span>)
+          </button>
+          <button @click="tabDocs = 'notas'" :class="tabDocs === 'notas' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg">
+            Guías Redactadas (<span x-text="docsDb.notas?.length || 0"></span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- ARCHIVOS SUBIDOS -->
+      <div x-show="tabDocs === 'todos' || tabDocs === 'archivos'" class="space-y-3">
+        <h3 class="font-bold text-sm uppercase tracking-wider text-slate-500">Archivos Adjuntos y Diagramas (<span x-text="archivosFiltrados().length"></span>)</h3>
+
+        <template x-if="archivosFiltrados().length === 0">
+          <div class="bg-white rounded-xl border p-8 text-center text-xs text-slate-400">
+            No hay archivos subidos todavía.
+          </div>
+        </template>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <template x-for="arc in archivosFiltrados()" :key="arc.id">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between hover:shadow-md transition">
+              <div class="h-40 bg-slate-100 border-b flex items-center justify-center overflow-hidden relative group">
+                <template x-if="esImagenExt(arc.ext)">
+                  <img :src="arc.url" :alt="arc.nombre" @click="abrirPreview(arc)"
+                    class="w-full h-full object-cover cursor-zoom-in group-hover:scale-105 transition duration-200">
+                </template>
+                <template x-if="!esImagenExt(arc.ext)">
+                  <div @click="abrirPreview(arc)" class="cursor-pointer flex flex-col items-center justify-center p-4 text-center">
+                    <span class="px-3 py-1.5 rounded-lg font-extrabold text-sm tracking-wider shadow-sm"
+                      :class="{
+                        'bg-emerald-600 text-white': arc.ext === 'XLSX' || arc.ext === 'XLS' || arc.ext === 'CSV',
+                        'bg-blue-600 text-white': arc.ext === 'DOCX' || arc.ext === 'DOC',
+                        'bg-rose-600 text-white': arc.ext === 'PDF',
+                        'bg-slate-700 text-white': !['XLSX','XLS','CSV','DOCX','DOC','PDF'].includes(arc.ext)
+                      }"
+                      x-text="arc.ext"></span>
+                    <span class="text-[11px] text-slate-500 mt-2" x-text="arc.size_kb + ' KB'"></span>
+                  </div>
+                </template>
+                <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-semibold" x-text="arc.categoria"></span>
+              </div>
+
+              <div class="p-3.5 space-y-2">
+                <div class="font-bold text-xs text-slate-900 line-clamp-2" :title="arc.nombre" x-text="arc.nombre"></div>
+                <div class="text-[11px] text-slate-400 flex justify-between">
+                  <span x-text="arc.tecnico"></span>
+                  <span x-text="arc.fecha"></span>
+                </div>
+                <div class="pt-2 border-t flex items-center justify-between gap-2 text-xs">
+                  <button @click="abrirPreview(arc)" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">👁 Ver</button>
+                  <a :href="arc.url" :download="arc.nombre" class="px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 font-bold text-blue-700">⬇ Descargar</a>
+                  <button @click="eliminarArchivo(arc.id)" class="px-2 py-1 rounded hover:bg-rose-50 text-rose-600 font-semibold" title="Eliminar">🗑</button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- GUÍAS REDACTADAS -->
+      <div x-show="tabDocs === 'todos' || tabDocs === 'notas'" class="space-y-4">
+        <h3 class="font-bold text-sm uppercase tracking-wider text-slate-500">Guías y Procedimientos Redactados (<span x-text="notasFiltradas().length"></span>)</h3>
+
+        <template x-if="notasFiltradas().length === 0">
+          <div class="bg-white rounded-xl border p-8 text-center text-xs text-slate-400">
+            Aún no hay guías redactadas.
+          </div>
+        </template>
+
+        <div class="space-y-4">
+          <template x-for="nota in notasFiltradas()" :key="nota.id">
+            <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <span class="inline-block px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold mb-1" x-text="nota.categoria"></span>
+                  <h4 class="text-lg font-extrabold text-slate-900" x-text="nota.titulo"></h4>
+                  <p class="text-[11px] text-slate-400" x-text="'Publicado por ' + nota.tecnico + ' · ' + nota.fecha"></p>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                  <button @click="editarNota(nota)" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">✎ Editar</button>
+                  <button @click="eliminarNota(nota.id)" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 font-bold text-rose-600">🗑 Eliminar</button>
+                </div>
+              </div>
+              <div class="doc-render text-sm text-slate-700 leading-relaxed" x-html="nota.contenido_html"></div>
+            </article>
+          </template>
+        </div>
+      </div>
+
+      <!-- MODAL VISOR EN LÍNEA -->
+      <div x-show="archivoPreview" x-transition
+        class="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4"
+        @click.self="archivoPreview = null">
+        <div class="bg-white rounded-2xl max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+          <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+            <div class="truncate pr-4">
+              <span class="font-bold text-sm" x-text="archivoPreview?.nombre"></span>
+              <span class="text-xs text-slate-400 ml-2" x-text="'(' + (archivoPreview?.size_kb || 0) + ' KB)'"></span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <a :href="archivoPreview?.url" :download="archivoPreview?.nombre"
+                class="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-xs font-bold">⬇ Descargar Archivo</a>
+              <button @click="archivoPreview = null" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-xs font-bold">✕ Cerrar</button>
+            </div>
+          </div>
+
+          <div class="p-4 overflow-auto flex-1 bg-slate-100">
+            <div x-show="cargandoPreviewOffice" class="h-64 flex items-center justify-center text-sm font-bold text-blue-600">
+              Procesando vista previa del documento...
+            </div>
+
+            <template x-if="!cargandoPreviewOffice && archivoPreview && esImagenExt(archivoPreview.ext)">
+              <div class="flex justify-center">
+                <img :src="archivoPreview.url" class="max-h-[75vh] w-auto rounded-lg shadow">
+              </div>
+            </template>
+
+            <template x-if="!cargandoPreviewOffice && archivoPreview && archivoPreview.ext === 'PDF'">
+              <iframe :src="archivoPreview.url" class="w-full h-[75vh] rounded border"></iframe>
+            </template>
+
+            <template x-if="!cargandoPreviewOffice && archivoPreview && archivoPreview.ext === 'DOCX'">
+              <div class="bg-white max-w-4xl mx-auto p-8 rounded-xl shadow border word-preview text-sm text-slate-800 leading-relaxed"
+                x-html="previewWordHtml">
+              </div>
+            </template>
+
+            <template x-if="!cargandoPreviewOffice && archivoPreview && ['XLSX', 'XLS', 'CSV'].includes(archivoPreview.ext)">
+              <div class="bg-white rounded-xl shadow border flex flex-col max-h-[75vh]">
+                <div class="p-3 bg-slate-50 border-b flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap gap-1.5">
+                    <template x-for="sheet in previewExcelSheets" :key="sheet.name">
+                      <button @click="excelActiveSheet = sheet.name"
+                        :class="excelActiveSheet === sheet.name ? 'bg-emerald-600 text-white' : 'bg-white text-slate-700 border hover:bg-slate-100'"
+                        class="px-3 py-1 rounded-md text-xs font-bold transition"
+                        x-text="sheet.name + ' (' + sheet.rows.length + ')'">
+                      </button>
+                    </template>
+                  </div>
+                  <input type="text" x-model="excelFiltroFila" placeholder="Filtrar filas en esta hoja..."
+                    class="border rounded-lg px-3 py-1 text-xs w-60 bg-white">
+                </div>
+
+                <div class="overflow-auto flex-1 excel-preview">
+                  <table>
+                    <thead>
+                      <tr>
+                        <template x-for="(col, cIdx) in getExcelActiveHeaders()" :key="cIdx">
+                          <th x-text="col || ('Col ' + (cIdx + 1))"></th>
+                        </template>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template x-for="(row, rIdx) in getExcelFilteredRows()" :key="rIdx">
+                        <tr>
+                          <template x-for="(col, cIdx) in getExcelActiveHeaders()" :key="cIdx">
+                            <td x-text="row[cIdx] !== undefined && row[cIdx] !== null ? row[cIdx] : ''"></td>
+                          </template>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </template>
+
+            <template x-if="!cargandoPreviewOffice && archivoPreview && !esImagenExt(archivoPreview.ext) && !['PDF', 'DOCX', 'XLSX', 'XLS', 'CSV'].includes(archivoPreview.ext)">
+              <div class="text-center p-10 bg-white rounded-xl border max-w-md mx-auto space-y-3">
+                <div class="text-3xl font-extrabold text-slate-800" x-text="archivoPreview.ext"></div>
+                <p class="text-sm font-semibold text-slate-700" x-text="archivoPreview.nombre"></p>
+                <a :href="archivoPreview.url" :download="archivoPreview.nombre"
+                  class="inline-block px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                  ⬇ Descargar Archivo
+                </a>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function migracionApp() {
+      return {
+        vista: 'dashboard',
+        subVistaTest: 'diagrama',
+        cargando: false,
+        guardandoJson: false,
+        guardandoEquipo: false,
+        tecnico: localStorage.getItem('tecnico_curf') || 'Técnico IT',
+        equipos: [],
+
+        // Filtros Base Datos (valores centinela explícitos para evitar bug de string vacío)
+        filtroTexto: '',
+        filtroEdificio: '__ALL__',
+        filtroArea: '__ALL__',
+        filtroMarca: '__ALL__',
+        filtroModelo: '__ALL__',
+        filtroEstado: '__ALL__',
+        equipoEditando: null,
+
+        // Filtros y estado Dashboard
+        dashEdificio: '__ALL__',
+        dashFiltroArea: '',
+        kpiModal: null,
+        kpiModalFiltroTexto: '',
+        kpiModalFiltroEdificio: '__ALL__',
+        tipoModal: null,
+        tipoModalFiltroTexto: '',
+        tipoModalFiltroEdificio: '__ALL__',
+        tipoModalFiltroEstado: '__ALL__',
+
+        pingStatus: {},
+        modeloOrigenSel: '',
+        pilotoSipDeModelo: '',
+        checklistDb: {},
+        estadoActualModelo: {},
+
+        // Estados Documentación
+        docsDb: { archivos: [], notas: [] },
+        mostrarModalSubida: false,
+        subiendoArchivo: false,
+        uploadCategoria: 'Flujos y Diagramas',
+        mostrarEditorNota: false,
+        notaEditando: { id: null, titulo: '', categoria: 'Procedimiento' },
+        filtroDocs: '',
+        tabDocs: 'todos',
+        archivoPreview: null,
+        cargandoPreviewOffice: false,
+        previewWordHtml: '',
+        previewExcelSheets: [],
+        excelActiveSheet: '',
+        excelFiltroFila: '',
+
+        async cargarDatos() {
+          this.cargando = true;
+          localStorage.setItem('tecnico_curf', this.tecnico);
+
+          const [resEq, resChk, resDocs] = await Promise.all([
+            fetch('/api/equipos'),
+            fetch('/api/checklist'),
+            fetch('/api/docs')
+          ]);
+          const jsonEq = await resEq.json();
+          const jsonChk = await resChk.json();
+          const jsonDocs = await resDocs.json();
+
+          this.equipos = jsonEq.equipos;
+          this.checklistDb = jsonChk.checklist || {};
+          this.docsDb = jsonDocs || { archivos: [], notas: [] };
+
+          const modsIssabel = this.modelosEnIssabel();
+          if (modsIssabel.length > 0 && !this.modeloOrigenSel) {
+            this.modeloOrigenSel = modsIssabel[0].key;
+          }
+          this.alCambiarModeloOrigen();
+          this.cargando = false;
+        },
+
+        // --- ANALÍTICA DEL DASHBOARD ---
+        dashEquipos() {
+          if (this.dashEdificio === '__ALL__') return this.equipos;
+          if (this.dashEdificio === '__EMPTY__') return this.equipos.filter(e => !e.edificio);
+          return this.equipos.filter(e => e.edificio === this.dashEdificio);
+        },
+        dashContarEstado(est) {
+          return this.dashEquipos().filter(e => (e.estado || '').toLowerCase() === est.toLowerCase()).length;
+        },
+        dashPorcentaje(est) {
+          const tot = this.dashEquipos().length;
+          if (!tot) return 0;
+          return Math.round((this.dashContarEstado(est) / tot) * 100);
+        },
+        statsPorEdificio() {
+          const map = {};
+          for (const e of this.equipos) {
+            const limpio = (e.edificio || '').trim();
+            const raw = limpio ? limpio.toLowerCase() : '__EMPTY__';
+            const nombre = limpio
+              ? limpio.replace(/\b\w/g, l => l.toUpperCase())
+              : 'Sin Edificio';
+            if (!map[raw]) map[raw] = { raw, nombre, rawOriginal: limpio || '__EMPTY__', total: 0, migrados: 0, pendientes: 0, proceso: 0 };
+            map[raw].total += 1;
+            const est = (e.estado || '').toLowerCase();
+            if (est === 'migrado issabel') map[raw].migrados += 1;
+            else if (est === 'en proceso') map[raw].proceso += 1;
+            else map[raw].pendientes += 1;
+          }
+          return Object.values(map).sort((a, b) => b.total - a.total);
+        },
+        abrirModalKpi(estadoFiltro, titulo) {
+          this.kpiModal = { estado: estadoFiltro, titulo };
+          this.kpiModalFiltroTexto = '';
+          this.kpiModalFiltroEdificio = '__ALL__';
+        },
+        equiposKpiModal() {
+          if (!this.kpiModal) return [];
+          const base = this.dashEquipos();
+          const estTarget = this.kpiModal.estado;
+          const q = this.kpiModalFiltroTexto.toLowerCase().trim();
+          return base.filter(e => {
+            const matchEstado = estTarget === '__ALL__' ||
+              (e.estado || '').toLowerCase() === estTarget.toLowerCase();
+            const matchEd = this.kpiModalFiltroEdificio === '__ALL__' ||
+              (this.kpiModalFiltroEdificio === '__EMPTY__' ? !e.edificio : e.edificio === this.kpiModalFiltroEdificio);
+            const matchTxt = !q ||
+              (e.sip || '').toLowerCase().includes(q) ||
+              (e.ip || '').toLowerCase().includes(q) ||
+              (e.marca || '').toLowerCase().includes(q) ||
+              (e.modelo || '').toLowerCase().includes(q) ||
+              (e.edificio || '').toLowerCase().includes(q) ||
+              (e.area || '').toLowerCase().includes(q) ||
+              (e.descripcion || '').toLowerCase().includes(q);
+            return matchEstado && matchEd && matchTxt;
+          });
+        },
+        irABaseDesdeKpiModal() {
+          if (!this.kpiModal) return;
+          const est = this.kpiModal.estado;
+          const ed = this.dashEdificio;
+          this.kpiModal = null;
+          this.filtroEdificio = ed;
+          this.filtroArea = '__ALL__';
+          this.filtroModelo = '__ALL__';
+          this.filtroEstado = est;
+          this.filtroTexto = '';
+          this.vista = 'base';
+        },
+        abrirModalTipo(tipoNombre) {
+          this.tipoModal = tipoNombre;
+          this.tipoModalFiltroTexto = '';
+          this.tipoModalFiltroEdificio = '__ALL__';
+          this.tipoModalFiltroEstado = '__ALL__';
+        },
+        equiposTipoModalTotal() {
+          if (!this.tipoModal) return [];
+          const base = this.dashEquipos();
+          return base.filter(e => (e.tipo || 'Sin Tipo') === this.tipoModal);
+        },
+        equiposTipoModal() {
+          const base = this.equiposTipoModalTotal();
+          const q = this.tipoModalFiltroTexto.toLowerCase().trim();
+          return base.filter(e => {
+            const matchEd = this.tipoModalFiltroEdificio === '__ALL__' ||
+              (this.tipoModalFiltroEdificio === '__EMPTY__' ? !e.edificio : e.edificio === this.tipoModalFiltroEdificio);
+            const matchEst = this.tipoModalFiltroEstado === '__ALL__' || e.estado === this.tipoModalFiltroEstado;
+            const matchTxt = !q ||
+              (e.sip || '').toLowerCase().includes(q) ||
+              (e.ip || '').toLowerCase().includes(q) ||
+              (e.marca || '').toLowerCase().includes(q) ||
+              (e.modelo || '').toLowerCase().includes(q) ||
+              (e.edificio || '').toLowerCase().includes(q) ||
+              (e.area || '').toLowerCase().includes(q) ||
+              (e.descripcion || '').toLowerCase().includes(q);
+            return matchEd && matchEst && matchTxt;
+          });
+        },
+        statsPorMarca() {
+          const list = this.dashEquipos();
+          const tot = list.length || 1;
+          const map = {};
+          for (const e of list) {
+            const m = e.marca || 'Sin Marca';
+            map[m] = (map[m] || 0) + 1;
+          }
+          return Object.entries(map)
+            .map(([marca, total]) => ({ marca, total, pct: Math.round((total / tot) * 100) }))
+            .sort((a, b) => b.total - a.total);
+        },
+        statsPorTipo() {
+          const list = this.dashEquipos();
+          const map = {};
+          for (const e of list) {
+            const t = e.tipo || 'Sin Tipo';
+            map[t] = (map[t] || 0) + 1;
+          }
+          return Object.entries(map)
+            .map(([tipo, total]) => ({ tipo, total }))
+            .sort((a, b) => b.total - a.total);
+        },
+        statsPorModelo() {
+          const list = this.dashEquipos();
+          const map = {};
+          for (const e of list) {
+            const rawMarca = (e.marca || '').trim();
+            const rawModelo = (e.modelo || '').trim();
+            const marca = rawMarca || 'Sin Marca';
+            const modelo = rawModelo || 'Sin Modelo';
+            const key = marca + '||' + modelo;
+            if (!map[key]) map[key] = { rawMarca: rawMarca || '__EMPTY__', rawModelo: rawModelo || '__EMPTY__', marca, modelo, total: 0, migrados: 0, pendientes: 0, edificios: {} };
+            map[key].total += 1;
+            if ((e.estado || '').toLowerCase() === 'migrado issabel') map[key].migrados += 1;
+            else map[key].pendientes += 1;
+            const ed = e.edificio || 'Sin Edificio';
+            map[key].edificios[ed] = (map[key].edificios[ed] || 0) + 1;
+          }
+          return Object.values(map)
+            .map(item => {
+              const resumenEdificios = Object.entries(item.edificios)
+                .sort((a, b) => b[1] - a[1])
+                .map(([ed, cnt]) => `${ed}: ${cnt}`)
+                .join(' · ');
+              return { ...item, resumenEdificios };
+            })
+            .sort((a, b) => b.total - a.total);
+        },
+        statsPorArea() {
+          const list = this.dashEquipos();
+          const map = {};
+          for (const e of list) {
+            const rawArea = e.area ? e.area : '__EMPTY__';
+            const area = e.area || 'Sin Área Asignada';
+            if (!map[rawArea]) {
+              map[rawArea] = { rawArea, area, total: 0, migrados: 0, pendientes: 0, edificiosSet: new Set(), modelos: {} };
+            }
+            map[rawArea].total += 1;
+            if ((e.estado || '').toLowerCase() === 'migrado issabel') map[rawArea].migrados += 1;
+            else map[rawArea].pendientes += 1;
+            map[rawArea].edificiosSet.add(e.edificio || 'Sin Edificio');
+            const mod = `${e.marca || ''} ${e.modelo || 'Sin Modelo'}`.trim();
+            map[rawArea].modelos[mod] = (map[rawArea].modelos[mod] || 0) + 1;
+          }
+          const q = this.dashFiltroArea.toLowerCase().trim();
+          return Object.values(map)
+            .filter(a => !q || a.area.toLowerCase().includes(q) || Array.from(a.edificiosSet).join(' ').toLowerCase().includes(q))
+            .map(a => {
+              const detalleModelos = Object.entries(a.modelos)
+                .sort((x, y) => y[1] - x[1])
+                .map(([m, c]) => `${m} (${c})`)
+                .join(', ');
+              return {
+                rawArea: a.rawArea,
+                area: a.area,
+                total: a.total,
+                migrados: a.migrados,
+                pendientes: a.pendientes,
+                edificios: Array.from(a.edificiosSet).join(', '),
+                detalleModelos
+              };
+            })
+            .sort((a, b) => b.total - a.total);
+        },
+        irABaseFiltrada({ edificio = '__ALL__', area = '__ALL__', marca = '__ALL__', modelo = '__ALL__', texto = '' }) {
+          this.filtroEdificio = edificio;
+          this.filtroArea = area;
+          this.filtroMarca = marca;
+          this.filtroModelo = modelo;
+          this.filtroEstado = '__ALL__';
+          this.filtroTexto = texto;
+          this.vista = 'base';
+        },
+
+        // --- BASE DE DATOS: FILTROS Y EDICIÓN ---
+        edificiosUnicos() {
+          const set = new Set(this.equipos.map(e => e.edificio || ''));
+          return [...set].sort().map(v => ({ val: v === '' ? '__EMPTY__' : v, label: v === '' ? 'Sin Edificio' : v }));
+        },
+        areasUnicas() {
+          const set = new Set(this.equipos.map(e => e.area || ''));
+          return [...set].sort().map(v => ({ val: v === '' ? '__EMPTY__' : v, label: v === '' ? 'Sin Área' : v }));
+        },
+        modelosUnicos() {
+          const set = new Set(this.equipos.map(e => (e.modelo || '').trim()));
+          return [...set].sort().map(v => ({ val: v === '' ? '__EMPTY__' : v, label: v === '' ? 'Sin Modelo (Vacío)' : v }));
+        },
+        estadosDisponibles() {
+          const base = ['Pendiente Denwa', 'En Proceso', 'Migrado Issabel'];
+          const enSheet = [...new Set(this.equipos.map(e => e.estado).filter(Boolean))];
+          return [...new Set([...base, ...enSheet])];
+        },
+        hayFiltrosActivos() {
+          return this.filtroTexto.trim() !== '' ||
+            this.filtroEdificio !== '__ALL__' ||
+            this.filtroArea !== '__ALL__' ||
+            this.filtroMarca !== '__ALL__' ||
+            this.filtroModelo !== '__ALL__' ||
+            this.filtroEstado !== '__ALL__';
+        },
+        limpiarFiltrosBase() {
+          this.filtroTexto = '';
+          this.filtroEdificio = '__ALL__';
+          this.filtroArea = '__ALL__';
+          this.filtroMarca = '__ALL__';
+          this.filtroModelo = '__ALL__';
+          this.filtroEstado = '__ALL__';
+        },
+        equiposFiltrados() {
+          const q = this.filtroTexto.toLowerCase().trim();
+          return this.equipos.filter(e => {
+            const matchTxt = !q ||
+              (e.sip || '').toLowerCase().includes(q) ||
+              (e.ip || '').toLowerCase().includes(q) ||
+              (e.mac || '').toLowerCase().includes(q) ||
+              (e.marca || '').toLowerCase().includes(q) ||
+              (e.modelo || '').toLowerCase().includes(q) ||
+              (e.edificio || '').toLowerCase().includes(q) ||
+              (e.area || '').toLowerCase().includes(q) ||
+              (e.descripcion || '').toLowerCase().includes(q) ||
+              (e.observaciones || '').toLowerCase().includes(q);
+
+            const matchEd = this.filtroEdificio === '__ALL__' ||
+              (this.filtroEdificio === '__EMPTY__' ? !e.edificio : e.edificio === this.filtroEdificio);
+
+            const matchArea = this.filtroArea === '__ALL__' ||
+              (this.filtroArea === '__EMPTY__' ? !e.area : e.area === this.filtroArea);
+
+            const matchMarca = this.filtroMarca === '__ALL__' ||
+              (this.filtroMarca === '__EMPTY__' ? !(e.marca || '').trim() : (e.marca || '').trim() === this.filtroMarca);
+
+            const matchMod = this.filtroModelo === '__ALL__' ||
+              (this.filtroModelo === '__EMPTY__' ? !(e.modelo || '').trim() : (e.modelo || '').trim() === this.filtroModelo);
+
+            const matchEst = this.filtroEstado === '__ALL__' || e.estado === this.filtroEstado;
+
+            return matchTxt && matchEd && matchArea && matchMarca && matchMod && matchEst;
+          });
+        },
+        abrirModalEditarEquipo(eq) {
+          this.equipoEditando = JSON.parse(JSON.stringify(eq));
+        },
+        async guardarEdicionEquipo() {
+          if (!this.equipoEditando) return;
+          this.guardandoEquipo = true;
+          const ed = this.equipoEditando;
+          try {
+            const res = await fetch('/api/equipos/actualizar', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                sip_extension: parseInt(ed.sip),
+                ip: ed.ip,
+                mac: ed.mac,
+                marca: ed.marca,
+                modelo: ed.modelo,
+                edificio: ed.edificio,
+                piso: ed.piso,
+                area: ed.area,
+                tipo: ed.tipo,
+                descripcion: ed.descripcion,
+                estado: ed.estado,
+                observaciones: ed.observaciones,
+                tecnico: this.tecnico
+              })
+            });
+            if (res.ok) {
+              const idx = this.equipos.findIndex(x => x.sip === ed.sip);
+              if (idx !== -1) {
+                this.equipos[idx] = { ...this.equipos[idx], ...ed };
+              }
+              this.equipoEditando = null;
+            } else {
+              alert('No se pudo actualizar el interno en Google Sheets.');
+            }
+          } finally {
+            this.guardandoEquipo = false;
+          }
+        },
+        async cambiarEstado(eq, nuevoEstado) {
+          eq.estado = nuevoEstado;
+          await fetch('/api/equipos/actualizar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sip_extension: parseInt(eq.sip), estado: nuevoEstado, tecnico: this.tecnico })
+          });
+        },
+
+        // --- LÓGICA DOCUMENTACIÓN ---
+        esImagenExt(ext) {
+          return ['PNG', 'JPG', 'JPEG', 'GIF', 'WEBP'].includes((ext || '').toUpperCase());
+        },
+        archivosFiltrados() {
+          const q = this.filtroDocs.toLowerCase();
+          return (this.docsDb.archivos || []).filter(a =>
+            !q || a.nombre.toLowerCase().includes(q) || a.categoria.toLowerCase().includes(q)
+          );
+        },
+        notasFiltradas() {
+          const q = this.filtroDocs.toLowerCase();
+          return (this.docsDb.notas || []).filter(n =>
+            !q || n.titulo.toLowerCase().includes(q) || n.categoria.toLowerCase().includes(q) || n.contenido_html.toLowerCase().includes(q)
+          );
+        },
+        async subirArchivosSeleccionados(event) {
+          const files = event.target.files;
+          if (!files || files.length === 0) return;
+          this.subiendoArchivo = true;
+          for (const file of files) {
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('categoria', this.uploadCategoria);
+            fd.append('tecnico', this.tecnico);
+            const res = await fetch('/api/docs/upload', { method: 'POST', body: fd });
+            const data = await res.json();
+            if (data.db) this.docsDb = data.db;
+          }
+          this.subiendoArchivo = false;
+          event.target.value = '';
+        },
+        async abrirPreview(arc) {
+          this.archivoPreview = arc;
+          this.previewWordHtml = '';
+          this.previewExcelSheets = [];
+          this.excelActiveSheet = '';
+          this.excelFiltroFila = '';
+
+          const ext = (arc.ext || '').toUpperCase();
+          if (ext === 'DOCX') {
+            this.cargandoPreviewOffice = true;
+            try {
+              const resp = await fetch(arc.url);
+              const arrayBuffer = await resp.arrayBuffer();
+              const result = await mammoth.convertToHtml({ arrayBuffer });
+              this.previewWordHtml = result.value || '<p class="text-slate-400">Documento vacío.</p>';
+            } catch (e) {
+              this.previewWordHtml = '<p class="text-rose-600 font-bold">No se pudo renderizar el archivo Word.</p>';
+            }
+            this.cargandoPreviewOffice = false;
+          } else if (['XLSX', 'XLS', 'CSV'].includes(ext)) {
+            this.cargandoPreviewOffice = true;
+            try {
+              const resp = await fetch(arc.url);
+              const arrayBuffer = await resp.arrayBuffer();
+              const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+              const sheets = workbook.SheetNames.map(name => {
+                const raw = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '' });
+                const headers = raw.length > 0 ? raw[0] : [];
+                const rows = raw.length > 1 ? raw.slice(1) : [];
+                return { name, headers, rows };
+              });
+              this.previewExcelSheets = sheets;
+              if (sheets.length > 0) this.excelActiveSheet = sheets[0].name;
+            } catch (e) {
+              this.previewExcelSheets = [];
+            }
+            this.cargandoPreviewOffice = false;
+          }
+        },
+        getExcelActiveHeaders() {
+          const s = this.previewExcelSheets.find(x => x.name === this.excelActiveSheet);
+          return s ? s.headers : [];
+        },
+        getExcelFilteredRows() {
+          const s = this.previewExcelSheets.find(x => x.name === this.excelActiveSheet);
+          if (!s) return [];
+          const q = this.excelFiltroFila.toLowerCase().trim();
+          if (!q) return s.rows;
+          return s.rows.filter(r => r.some(cell => String(cell).toLowerCase().includes(q)));
+        },
+        async eliminarArchivo(fileId) {
+          if (!confirm('¿Eliminar este archivo del repositorio?')) return;
+          const res = await fetch(`/api/docs/archivo/${fileId}`, { method: 'DELETE' });
+          const data = await res.json();
+          if (data.db) this.docsDb = data.db;
+        },
+        abrirEditorNuevaNota() {
+          this.notaEditando = { id: null, titulo: '', categoria: 'Procedimiento' };
+          this.mostrarEditorNota = true;
+          this.$nextTick(() => {
+            if (this.$refs.editorBox) this.$refs.editorBox.innerHTML = '';
+          });
+        },
+        editarNota(nota) {
+          this.notaEditando = { id: nota.id, titulo: nota.titulo, categoria: nota.categoria };
+          this.mostrarEditorNota = true;
+          this.$nextTick(() => {
+            if (this.$refs.editorBox) this.$refs.editorBox.innerHTML = nota.contenido_html;
+          });
+        },
+        execFormat(cmd, value = null) {
+          this.$refs.editorBox.focus();
+          document.execCommand(cmd, false, value);
+        },
+        async insertarImagenEnEditor(event) {
+          const file = event.target.files[0];
+          if (!file) return;
+          const fd = new FormData();
+          fd.append('file', file);
+          const res = await fetch('/api/docs/upload-inline-image', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (data.url) {
+            this.$refs.editorBox.focus();
+            document.execCommand('insertHTML', false, `<img src="${data.url}" alt="Captura" /><br>`);
+          }
+          event.target.value = '';
+        },
+        async manejarPegadoImagen(event) {
+          const items = (event.clipboardData || event.originalEvent?.clipboardData)?.items || [];
+          for (const item of items) {
+            if (item.type.indexOf('image') !== -1) {
+              event.preventDefault();
+              const blob = item.getAsFile();
+              const fd = new FormData();
+              fd.append('file', blob, 'captura_pegada.png');
+              const res = await fetch('/api/docs/upload-inline-image', { method: 'POST', body: fd });
+              const data = await res.json();
+              if (data.url) {
+                document.execCommand('insertHTML', false, `<img src="${data.url}" alt="Captura pegada" /><br>`);
+              }
+            }
+          }
+        },
+        async guardarNota() {
+          const html = this.$refs.editorBox.innerHTML.trim();
+          if (!this.notaEditando.titulo.trim()) {
+            alert('Por favor ingresa un título para el documento.');
+            return;
+          }
+          const res = await fetch('/api/docs/nota', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: this.notaEditando.id,
+              titulo: this.notaEditando.titulo.trim(),
+              categoria: this.notaEditando.categoria,
+              contenido_html: html,
+              tecnico: this.tecnico
+            })
+          });
+          const data = await res.json();
+          if (data.db) this.docsDb = data.db;
+          this.mostrarEditorNota = false;
+        },
+        async eliminarNota(notaId) {
+          if (!confirm('¿Eliminar este documento redactado?')) return;
+          const res = await fetch(`/api/docs/nota/${notaId}`, { method: 'DELETE' });
+          const data = await res.json();
+          if (data.db) this.docsDb = data.db;
+        },
+
+        // --- LÓGICA MATRIZ TEST POR MODELO MIGRADO ---
+        equiposEnIssabel() {
+          return this.equipos.filter(e => (e.estado || '').toLowerCase() === 'migrado issabel');
+        },
+        modelosEnIssabel() {
+          const grupos = {};
+          for (const e of this.equiposEnIssabel()) {
+            const marca = e.marca || 'Sin Marca';
+            const modelo = e.modelo || 'Sin Modelo';
+            const key = `${marca} ${modelo}`.trim();
+            if (!grupos[key]) {
+              grupos[key] = { key, marca, modelo, equipos: [] };
+            }
+            grupos[key].equipos.push(e);
+          }
+          return Object.values(grupos).sort((a, b) => b.equipos.length - a.equipos.length);
+        },
+        getModeloOrigenObj() {
+          return this.modelosEnIssabel().find(m => m.key === this.modeloOrigenSel) || this.modelosEnIssabel()[0] || null;
+        },
+        getPilotoObj() {
+          const modObj = this.getModeloOrigenObj();
+          if (!modObj || !modObj.equipos.length) return {};
+          return modObj.equipos.find(e => e.sip === this.pilotoSipDeModelo) || modObj.equipos[0] || {};
+        },
+        matrizModelos() {
+          const permitidos = ['GXP1405', 'GXP1620', 'GXP1610', 'GXP1615', 'GRP2602', 'SIP-T30'];
+          const grupos = {};
+          for (const e of this.equipos) {
+            const modNorm = (e.modelo || '').trim().toUpperCase();
+            if (!permitidos.includes(modNorm)) continue;
+            if (!grupos[modNorm]) {
+              grupos[modNorm] = { marca: e.marca, modelo: (e.modelo || '').trim(), total: 0, enDenwa: [] };
+            }
+            grupos[modNorm].total += 1;
+            if ((e.estado || '').toLowerCase() !== 'migrado issabel') {
+              grupos[modNorm].enDenwa.push(e);
+            }
+          }
+          const esGranjaPrueba = (e) => {
+            const desc = (e.descripcion || '').toLowerCase();
+            const tipo = (e.tipo || '').toLowerCase();
+            return desc.includes('prueba de int') || tipo.includes('granja de internos');
+          };
+
+          return Object.values(grupos)
+            .sort((a, b) => b.total - a.total)
+            .map(g => {
+              const candidatos = [...g.enDenwa].sort((x, y) => {
+                const px = esGranjaPrueba(x) ? 2 : (x.descripcion ? 1 : 0);
+                const py = esGranjaPrueba(y) ? 2 : (y.descripcion ? 1 : 0);
+                return py - px;
+              });
+              return { ...g, candidatos };
+            });
+        },
+        alCambiarModeloOrigen() {
+          const reg = this.checklistDb[this.modeloOrigenSel] || {};
+          const guardado = reg.modelos || {};
+          const modObj = this.getModeloOrigenObj();
+          const savedPiloto = guardado._meta?.piloto_sip;
+          if (modObj && modObj.equipos.some(e => e.sip === savedPiloto)) {
+            this.pilotoSipDeModelo = savedPiloto;
+          } else {
+            this.pilotoSipDeModelo = modObj?.equipos[0]?.sip || '';
+          }
+
+          const nuevoEstado = {};
+          for (const fila of this.matrizModelos()) {
+            const prev = guardado[fila.modelo];
+            const defaultSip = fila.candidatos[0]?.sip || '';
+            const esOk = prev ? Boolean(prev.ok || (prev.ida && prev.vuelta)) : false;
+            const esFallo = prev ? Boolean(prev.fallo) : false;
+            const tieneProgreso = esOk || esFallo;
+            nuevoEstado[fila.modelo] = {
+              ok: esOk,
+              fallo: esFallo,
+              ida: esOk,
+              vuelta: esOk,
+              target_sip: (tieneProgreso && prev.target_sip) ? prev.target_sip : defaultSip
+            };
+          }
+          this.estadoActualModelo = nuevoEstado;
+        },
+        cambiarPilotoSipDeModelo() {
+          this.persistirChecklistModelo();
+        },
+        getCheckModelo(modelo) {
+          return this.estadoActualModelo[modelo] || { ok: false, fallo: false, ida: false, vuelta: false, target_sip: '' };
+        },
+        getTargetSip(fila) {
+          return this.estadoActualModelo[fila.modelo]?.target_sip || fila.candidatos[0]?.sip || '';
+        },
+        getEquipoModelo(fila) {
+          const sipSel = this.getTargetSip(fila);
+          return fila.candidatos.find(c => c.sip === sipSel) || fila.candidatos[0] || {};
+        },
+        cambiarTargetModelo(modelo, nuevoSip) {
+          if (!this.estadoActualModelo[modelo]) {
+            this.estadoActualModelo[modelo] = { ok: false, fallo: false, ida: false, vuelta: false, target_sip: nuevoSip };
+          } else {
+            this.estadoActualModelo[modelo].target_sip = nuevoSip;
+          }
+          this.persistirChecklistModelo();
+        },
+        async seleccionarResultadoModelo(modelo, opcion) {
+          if (!this.estadoActualModelo[modelo]) {
+            const fila = this.matrizModelos().find(f => f.modelo === modelo);
+            this.estadoActualModelo[modelo] = {
+              ok: false,
+              fallo: false,
+              ida: false,
+              vuelta: false,
+              target_sip: fila?.candidatos[0]?.sip || ''
+            };
+          }
+          const actual = this.estadoActualModelo[modelo];
+          if (opcion === 'ok') {
+            const nuevoOk = !actual.ok;
+            actual.ok = nuevoOk;
+            actual.fallo = false;
+            actual.ida = nuevoOk;
+            actual.vuelta = nuevoOk;
+          } else if (opcion === 'fallo') {
+            const nuevoFallo = !actual.fallo;
+            actual.fallo = nuevoFallo;
+            actual.ok = false;
+            actual.ida = false;
+            actual.vuelta = false;
+          }
+          await this.persistirChecklistModelo();
+        },
+        async persistirChecklistModelo() {
+          if (!this.modeloOrigenSel) return;
+          this.guardandoJson = true;
+          const modelosPayload = JSON.parse(JSON.stringify(this.estadoActualModelo));
+          modelosPayload._meta = { piloto_sip: this.pilotoSipDeModelo };
+          const payload = {
+            piloto_sip: String(this.modeloOrigenSel),
+            tecnico: this.tecnico,
+            modelos: modelosPayload
+          };
+          const res = await fetch('/api/checklist', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (data.checklist) {
+            this.checklistDb = data.checklist;
+          }
+          this.guardandoJson = false;
+        },
+        estadoModelo(modelo) {
+          const c = this.getCheckModelo(modelo);
+          if (c.ok || (c.ida && c.vuelta)) return 'completo';
+          if (c.fallo) return 'fallo';
+          return 'pendiente';
+        },
+        colorLinea(modelo) {
+          const est = this.estadoModelo(modelo);
+          if (est === 'completo') return '#10b981';
+          if (est === 'fallo') return '#f43f5e';
+          return '#cbd5e1';
+        },
+        calcY(idx, total) {
+          if (total <= 1) return 320;
+          const margin = 42;
+          const usable = 640 - margin * 2;
+          return Math.round(margin + (idx * usable) / (total - 1));
+        },
+        contarModelosCompletos(modKey) {
+          const modelosRef = this.matrizModelos();
+          if (modelosRef.length === 0) return 0;
+          const mapa = (modKey === this.modeloOrigenSel)
+            ? this.estadoActualModelo
+            : (this.checklistDb[modKey]?.modelos || {});
+          return modelosRef.filter(m => mapa[m.modelo]?.ok || (mapa[m.modelo]?.ida && mapa[m.modelo]?.vuelta)).length;
+        },
+        esModeloOrigenCompleto(modKey) {
+          const totalModelos = this.matrizModelos().length;
+          return totalModelos > 0 && this.contarModelosCompletos(modKey) === totalModelos;
+        },
+        modelosEnTablaMatriz() {
+          const modelosRef = this.matrizModelos();
+          if (modelosRef.length === 0) return [];
+          const res = [];
+          for (const mod of this.modelosEnIssabel()) {
+            const reg = this.checklistDb[mod.key];
+            if (!reg || !reg.modelos) continue;
+
+            let cantidadOk = 0;
+            let cantidadFallos = 0;
+            for (const m of modelosRef) {
+              const st = reg.modelos[m.modelo];
+              const esOk = Boolean(st?.ok || (st?.ida && st?.vuelta));
+              const esFallo = Boolean(st?.fallo) && !esOk;
+              if (esOk) cantidadOk += 1;
+              else if (esFallo) cantidadFallos += 1;
+            }
+
+            if (cantidadOk > 0 || cantidadFallos > 0) {
+              const todosOk = cantidadOk === modelosRef.length;
+              const tieneFallo = cantidadFallos > 0;
+              const pSip = reg.modelos._meta?.piloto_sip;
+              const pilotoEquipo = mod.equipos.find(e => e.sip === pSip) || mod.equipos[0] || {};
+              res.push({
+                key: mod.key,
+                marca: mod.marca,
+                modelo: mod.modelo,
+                cantidadMigrados: mod.equipos.length,
+                pilotoEquipo,
+                tecnico: reg.tecnico || 'Equipo IT',
+                updated_at: reg.updated_at || '',
+                modelos: reg.modelos,
+                cantidadOk,
+                cantidadFallos,
+                todosOk,
+                tieneFallo
+              });
+            }
+          }
+          return res;
+        },
+        modelosValidadosExitosos() {
+          return this.modelosEnTablaMatriz().filter(x => x.todosOk);
+        },
+        modelosConFallo() {
+          return this.modelosEnTablaMatriz().filter(x => x.tieneFallo);
+        },
+        async hacerPing(eq) {
+          if (!eq || !eq.ip) return;
+          this.pingStatus[eq.ip] = '...';
+          const res = await fetch(`/api/test/ping?ip=${encodeURIComponent(eq.ip)}`);
+          const data = await res.json();
+          this.pingStatus[eq.ip] = data.online ? 'ONLINE' : 'OFFLINE';
+        }
+      }
+    }
+  </script>
+</body>
+</html>

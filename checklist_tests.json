@@ -1,0 +1,250 @@
+{
+  "847": {
+    "piloto_sip": "847",
+    "tecnico": "Técnico IT",
+    "updated_at": "26/11/2026 10:34",
+    "modelos": {
+      "GXP1615": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "102"
+      },
+      "GXP1625": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "104"
+      },
+      "GXP1405": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "146"
+      },
+      "GXP1610": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "121"
+      },
+      "SIP-T30": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "108"
+      },
+      "GRP2602": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "115"
+      },
+      "GXP1620": {
+        "ida": true,
+        "vuelta": true,
+        "target_sip": "132"
+      },
+      "GRP2601P": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "224"
+      },
+      "SIP-T30P": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "156"
+      }
+    }
+  },
+  "102": {
+    "piloto_sip": "102",
+    "tecnico": "Técnico IT",
+    "updated_at": "26/11/2026 10:59",
+    "modelos": {
+      "GXP1615": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "103"
+      },
+      "GXP1625": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "104"
+      },
+      "GXP1405": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "146"
+      },
+      "GXP1610": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "121"
+      },
+      "SIP-T30": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "108"
+      },
+      "GRP2602": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "115"
+      },
+      "GXP1620": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "132"
+      },
+      "GRP2601P": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "224"
+      },
+      "SIP-T30P": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "156"
+      }
+    }
+  },
+  "Grandstream GRP2602": {
+    "piloto_sip": "Grandstream GRP2602",
+    "tecnico": "Técnico IT",
+    "updated_at": "01/12/2026 11:06",
+    "modelos": {
+      "GXP1615": {
+        "ok": false,
+        "fallo": true,
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "888"
+      },
+      "GXP1405": {
+        "ok": true,
+        "fallo": false,
+        "ida": true,
+        "vuelta": true,
+        "target_sip": "318"
+      },
+      "GXP1610": {
+        "ok": true,
+        "fallo": false,
+        "ida": true,
+        "vuelta": true,
+        "target_sip": "935"
+      },
+      "SIP-T30": {
+        "ok": true,
+        "fallo": false,
+        "ida": true,
+        "vuelta": true,
+        "target_sip": "534"
+      },
+      "GRP2602": {
+        "ok": true,
+        "fallo": false,
+        "ida": true,
+        "vuelta": true,
+        "target_sip": "558"
+      },
+      "GXP1620": {
+        "ok": true,
+        "fallo": false,
+        "ida": true,
+        "vuelta": true,
+        "target_sip": "132"
+      },
+      "_meta": {
+        "piloto_sip": "847"
+      }
+    }
+  },
+  "Grandstream GXP1615": {
+    "piloto_sip": "Grandstream GXP1615",
+    "tecnico": "Técnico IT",
+    "updated_at": "30/11/2026 12:22",
+    "modelos": {
+      "GXP1615": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "161"
+      },
+      "GXP1405": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "307"
+      },
+      "GXP1610": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "451"
+      },
+      "SIP-T30": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "396"
+      },
+      "GRP2602": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "328"
+      },
+      "GXP1620": {
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "796"
+      },
+      "_meta": {
+        "piloto_sip": "499"
+      }
+    }
+  },
+  "Yealink SIP-T30P": {
+    "piloto_sip": "Yealink SIP-T30P",
+    "tecnico": "Técnico IT",
+    "updated_at": "30/11/2026 16:16",
+    "modelos": {
+      "GXP1615": {
+        "ok": false,
+        "fallo": false,
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "161"
+      },
+      "GXP1405": {
+        "ok": false,
+        "fallo": false,
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "307"
+      },
+      "GXP1610": {
+        "ok": false,
+        "fallo": false,
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "451"
+      },
+      "SIP-T30": {
+        "ok": false,
+        "fallo": false,
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "396"
+      },
+      "GRP2602": {
+        "ok": false,
+        "fallo": false,
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "328"
+      },
+      "GXP1620": {
+        "ok": false,
+        "fallo": false,
+        "ida": false,
+        "vuelta": false,
+        "target_sip": "796"
+      },
+      "_meta": {
+        "piloto_sip": "123"
+      }
+    }
+  }
+}
