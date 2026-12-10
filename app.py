@@ -96,11 +96,19 @@ def listar_equipos():
     ws = get_worksheet()
     records = ws.get_all_records()
     data = []
+    internos_migrados = []
+
     for idx, r in enumerate(records, start=2):
         estado_real = str(r.get("Estado", "")).strip()
+        estado_final = estado_real if estado_real else "Pendiente Denwa"
+        sip_str = str(r.get("SIP Extension", "")).strip()
+
+        if estado_final == "Migrado Issabel" and sip_str:
+            internos_migrados.append(sip_str)
+
         data.append({
             "row": idx,
-            "sip": str(r.get("SIP Extension", "")).strip(),
+            "sip": sip_str,
             "ip": str(r.get("IP", "")).strip(),
             "mac": str(r.get("MAC Address", "")).strip(),
             "marca": str(r.get("Marca", "")).strip(),
@@ -111,8 +119,16 @@ def listar_equipos():
             "tipo": str(r.get("Tipo", "")).strip(),
             "descripcion": str(r.get("Descripcion", "")).strip(),
             "observaciones": str(r.get("Observaciones", "")).strip(),
-            "estado": estado_real if estado_real else "Pendiente Denwa",
+            "estado": estado_final,
         })
+
+    # Si hay internos en estado "Migrado Issabel", traer sus IPs desde AMI
+    if internos_migrados:
+        ips_ami = obtener_ips_sip_ami(internos_migrados)
+        for item in data:
+            if item["estado"] == "Migrado Issabel" and item["sip"] in ips_ami:
+                item["ip"] = ips_ami[item["sip"]]
+
     return {"total": len(data), "equipos": data}
 
 
